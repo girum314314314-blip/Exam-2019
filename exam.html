@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WGSS Online Exam</title>
+<style>
+body { margin:0; font-family:Arial, sans-serif; background:#eef1f7; user-select:none; }
+header { background:#1a3d8f; color:#fff; padding:10px 20px; display:flex; align-items:center; justify-content:space-between; }
+.header-left { display:flex; align-items:center; }
+header img { height:50px; margin-right:10px; }
+header h1 { margin:0; font-size:20px; }
+.container { max-width:900px; margin:20px auto; background:#fff; padding:20px; border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,0.15); }
+body.exam-maximized .container { max-width:100%; width:100%; margin:0; border-radius:0; min-height:calc(100vh - 70px); box-sizing:border-box; }
+h2 { margin-top:0; color:#1a3d8f; }
+.field { margin-bottom:10px; }
+label { display:block; font-size:13px; margin-bottom:3px; }
+input[type="text"], input[type="password"], select { width:100%; padding:7px; border-radius:4px; border:1px solid #bbb; box-sizing:border-box; font-size:13px; }
+button { background:#1a3d8f; color:#fff; border:none; padding:7px 14px; border-radius:4px; cursor:pointer; font-size:13px; margin:3px 2px; }
+button.danger { background:#b91c1c; }
+button.secondary { background:#4b5563; }
+.hidden { display:none !important; }
+.question-block { margin-bottom:15px; padding:10px; border-radius:6px; border:1px solid #ddd; background:#f9fafb; }
+.question-title { font-weight:bold; margin-bottom:5px; }
+.question-img { max-width:100%; max-height:250px; display:block; margin:10px 0; border-radius:4px; border:1px solid #ccc; }
+.option-img { max-width:200px; max-height:120px; display:block; margin:4px 0 8px 20px; border-radius:4px; border:1px solid #ccc; }
+.options { margin-left:15px; }
+.options label { display:block; margin-bottom:5px; }
+#timerBox { float:right; font-weight:bold; color:#b91c1c; font-size:18px; }
+#loginError, #examMsg { font-size:13px; color:red; margin-top:5px; }
+#flagPanel { position:fixed; right:20px; top:120px; width:120px; background:#fff; border:1px solid #ccc; padding:10px; border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,0.15); }
+.flag-btn { width:30px; height:30px; margin:3px; border-radius:4px; border:1px solid #999; cursor:pointer; }
+.flagged { background:#facc15 !important; }
+.answered { background:#16a34a !important; }
+.unanswered { background:#e5e7eb !important; }
+#profileBox { display:flex; align-items:center; background:#f3f4f6; padding:10px; border-radius:8px; margin-bottom:15px; justify-content:space-between; }
+#profilePhoto { width:70px; height:70px; border-radius:50%; object-fit:cover; margin-right:15px; }
+#profileInfo { font-size:14px; color:#1f2937; }
+#lockBanner { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:8px 12px; border-radius:6px; font-size:12px; margin-bottom:12px; }
+.resume-note { background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; padding:8px 12px; border-radius:6px; font-size:12px; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<header>
+    <div class="header-left">
+        <img src="wolkite.jpeg" alt="Logo" onerror="this.style.display='none'">
+        <h1>Wolkite Online Exam</h1>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+        <span id="studentClock" style="font-size:12px;"></span>
+        <button type="button" id="fullscreenToggleBtn" class="secondary hidden" onclick="toggleExamFullscreen()">Maximize Full Screen</button>
+        <button type="button" id="studentLogoutBtn" class="secondary hidden" onclick="studentLogoutSaveProgress()">Log Out</button>
+    </div>
+</header>
+
+<div id="loginSection" class="container">
+    <h2>Student Login</h2>
+    <div class="field"><label>Username</label><input type="text" id="loginUser" onkeydown="if(event.key==='Enter') studentLogin()"></div>
+    <div class="field">
+        <label>Password</label>
+        <div style="display:flex;align-items:center;">
+            <input type="password" id="loginPass" style="flex:1;" onkeydown="if(event.key==='Enter') studentLogin()">
+            <button type="button" onclick="toggleLoginPassword()" style="margin-left:5px;">👁</button>
+        </div>
+    </div>
+    <div class="field hidden" id="examSelectField">
+        <label>Available Active Exam</label>
+        <select id="availableExamSelect"></select>
+    </div>
+    <button type="button" onclick="studentLogin()">Login / Continue Exam</button>
+    <div id="reentryRequestBox" class="hidden" style="margin-top:10px; padding:10px; background:#fffbeb; border:1px solid #fcd34d; border-radius:6px;">
+        <div id="reentryStatusText" style="font-size:12px; color:#92400e; margin-bottom:6px;"></div>
+        <button type="button" onclick="requestAdminContinuePermission()">Request Continue Permission from Admin</button>
+    </div>
+    <p id="loginError"></p>
+</div>
+
+<div id="examSection" class="container hidden">
+    <div id="lockBanner">
+        <b>Exam Mode Active:</b> Full-screen exam mode is active. You can minimize or maximize full screen using the header button, and your answers, flags, and remaining time are saved automatically.
+    </div>
+    <div id="resumeBanner" class="resume-note hidden"></div>
+    <div style="overflow:hidden;"><h2 id="examHeading" style="float:left;">Exam</h2><div id="timerBox">Time: 00:00</div></div>
+    <div style="clear:both;"></div>
+    <div id="profileBox" class="hidden">
+        <div style="display:flex; align-items:center;">
+            <img id="profilePhoto" src="default.png" onerror="this.style.display='none'">
+            <div id="profileInfo"></div>
+        </div>
+    </div>
+    <div id="flagPanel" class="hidden"><h4 style="margin:0 0 10px 0;">Flags</h4><div id="flagButtons"></div></div>
+    <form id="examForm" onsubmit="submitExam(event)">
+        <div id="questionsContainer"></div>
+        <div style="text-align:center;margin-top:15px;"><button type="submit" disabled>Submit Exam</button></div>
+        <p id="examMsg"></p>
+    </form>
+</div>
+
+<script>
+let allowUnload = false;
+let examActiveLock = false;
+let pendingReentryContext = null;
+
+function handleEmergencySave(reason) {
+    if (allowUnload) return;
+    if (examActiveLock && currentStudent && examQuestions.length > 0) {
+        saveExamState("interrupted_or_exit");
+        recordInterruptionRequest(reason || "Page Exit / Refresh / Power Off");
+    }
+}
+window.addEventListener("beforeunload", function () { handleEmergencySave("Page Exit / Refresh / Power Off"); });
+window.addEventListener("pagehide", function () { handleEmergencySave("Page Exit / Power Off"); });
+document.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("copy", e => { if (examActiveLock) e.preventDefault(); });
+document.addEventListener("cut", e => { if (examActiveLock) e.preventDefault(); });
+document.addEventListener("paste", e => { if (examActiveLock) e.preventDefault(); });
+document.addEventListener("visibilitychange", function() {
+    if (document.hidden && examActiveLock && currentStudent && examQuestions.length > 0) {
+        saveExamState("hidden_or_exit");
+        recordInterruptionRequest("Exited / Switched Window");
+    }
+});
+document.addEventListener("fullscreenchange", syncFullscreenButtonLabel);
+document.addEventListener("webkitfullscreenchange", syncFullscreenButtonLabel);
+
+function isFullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.body.classList.contains("exam-maximized"));
+}
+function syncFullscreenButtonLabel() {
+    const btn = document.getElementById("fullscreenToggleBtn");
+    if (!btn) return;
+    const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.body.classList.contains("exam-maximized"));
+    btn.textContent = active ? "Minimize Full Screen" : "Maximize Full Screen";
+}
+function enterExamFullscreen() {
+    document.body.classList.add("exam-maximized");
+    const el = document.documentElement;
+    try {
+        if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+        else if (el.webkitRequestFullscreen && !document.webkitFullscreenElement) el.webkitRequestFullscreen();
+    } catch (_) {}
+    syncFullscreenButtonLabel();
+}
+function exitExamFullscreen() {
+    document.body.classList.remove("exam-maximized");
+    try {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (_) {}
+    syncFullscreenButtonLabel();
+}
+function toggleExamFullscreen() {
+    if (isFullscreenActive()) exitExamFullscreen();
+    else enterExamFullscreen();
+}
+
+setInterval(() => {
+    const el = document.getElementById("studentClock");
+    if (el) el.textContent = "Computer Time: " + new Date().toLocaleString();
+}, 1000);
+
+let students = [], questions = [], markSettings = { tfMark:1, mcMark:1 }, examSchedules = [], examMasterEnabled = true, reentryMode = "specific";
+let currentStudent = null, activeSchedule = null, examQuestions = [], timerSeconds = 0, timerInterval = null, currentIndex = 0, studentAnswers = [], flagged = [], savedState = null;
+
+function toggleLoginPassword() { const p = document.getElementById("loginPass"); p.type = (p.type === "password") ? "text" : "password"; }
+function loadData() {
+    students = JSON.parse(localStorage.getItem("wgss_students") || "[]");
+    questions = JSON.parse(localStorage.getItem("wgss_questions") || "[]");
+    markSettings = JSON.parse(localStorage.getItem("wgss_mark_settings") || '{"tfMark":1,"mcMark":1}');
+    const masterRaw = localStorage.getItem("wgss_exam_master_enabled");
+    examMasterEnabled = (masterRaw === null) ? true : (masterRaw === "true");
+    const schedRaw = localStorage.getItem("wgss_exam_schedules");
+    examSchedules = schedRaw ? JSON.parse(schedRaw) : [];
+    reentryMode = localStorage.getItem("wgss_reentry_mode") || "specific";
+}
+function isScheduleLiveNow(sc) {
+    if (!examMasterEnabled || !sc || !sc.active) return false;
+    if (sc.scheduleMode === "window") {
+        const now = Date.now(), s = sc.startAt ? new Date(sc.startAt).getTime() : null, e = sc.endAt ? new Date(sc.endAt).getTime() : null;
+        if (s && !isNaN(s) && now < s) return false;
+        if (e && !isNaN(e) && now > e) return false;
+    }
+    return true;
+}
+function getMatchingSchedulesForStudent(stu) {
+    const stuGrade = String(stu.grade || "").trim(), stuSection = String(stu.section || "").trim().toUpperCase();
+    return examSchedules.filter(sc => {
+        if (!isScheduleLiveNow(sc)) return false;
+        if (String(sc.grade) !== stuGrade) return false;
+        const scSec = String(sc.section || "ALL").trim().toUpperCase();
+        if (scSec && scSec !== "ALL" && scSec !== stuSection) return false;
+        if (hasAlreadySubmitted(stu.username, sc.subject, sc.id)) return false;
+        return true;
+    });
+}
+function getStateStorageKey(username, sched) {
+    return `wgss_exam_state_${username}_${sched.id || sched.subject}`;
+}
+function computeRemainingSecondsFromSaved(saved, fallbackDurationSeconds) {
+    if (!saved) return fallbackDurationSeconds;
+    return (typeof saved.time === "number" && saved.time > 0) ? saved.time : fallbackDurationSeconds;
+}
+function getReentryPermissions() { return JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}"); }
+function saveReentryPermissions(obj) { localStorage.setItem("wgss_reentry_permissions", JSON.stringify(obj)); }
+function getReentryRequests() { return JSON.parse(localStorage.getItem("wgss_reentry_requests") || "[]"); }
+function saveReentryRequests(arr) { localStorage.setItem("wgss_reentry_requests", JSON.stringify(arr)); }
+function permKey(username, scheduleId) { return `${username}__${scheduleId}`; }
+
+function hasAdminContinuePermission(username, sched) {
+    if (reentryMode === "whole") return true;
+    const perms = getReentryPermissions();
+    const p = perms[permKey(username, sched.id)];
+    return Boolean(p && p.allowed);
+}
+function consumeOneTimePermissionIfNeeded(username, sched) {
+    if (reentryMode === "whole") return;
+    const perms = getReentryPermissions();
+    const key = permKey(username, sched.id);
+    const p = perms[key];
+    if (p && p.scope === "once") {
+        delete perms[key];
+        saveReentryPermissions(perms);
+    }
+}
+function recordInterruptionRequest(reason) {
+    if (!currentStudent || !activeSchedule || !examQuestions.length) return;
+    const reqs = getReentryRequests();
+    const existingIdx = reqs.findIndex(r => r.username === currentStudent.username && r.scheduleId === activeSchedule.id && r.status === "pending");
+    const entry = {
+        id: existingIdx >= 0 ? reqs[existingIdx].id : ("REQ_" + Date.now()),
+        username: currentStudent.username,
+        scheduleId: activeSchedule.id,
+        subject: activeSchedule.subject,
+        reason: reason || "Interrupted",
+        savedTime: timerSeconds,
+        status: existingIdx >= 0 ? reqs[existingIdx].status : "pending",
+        createdAt: existingIdx >= 0 ? reqs[existingIdx].createdAt : Date.now(),
+        updatedAt: Date.now()
+    };
+    if (existingIdx >= 0) reqs[existingIdx] = entry;
+    else reqs.push(entry);
+    saveReentryRequests(reqs);
+}
+function requestAdminContinuePermission() {
+    if (!pendingReentryContext) return;
+    const { stu, sched, saved } = pendingReentryContext;
+    const reqs = getReentryRequests();
+    const rem = computeRemainingSecondsFromSaved(saved, sched.duration * 60);
+    const idx = reqs.findIndex(r => r.username === stu.username && r.scheduleId === sched.id && r.status === "pending");
+    const entry = {
+        id: idx >= 0 ? reqs[idx].id : ("REQ_" + Date.now()),
+        username: stu.username,
+        scheduleId: sched.id,
+        subject: sched.subject,
+        reason: "Requested Continue After Exit / Power Off",
+        savedTime: rem,
+        status: "pending",
+        createdAt: idx >= 0 ? reqs[idx].createdAt : Date.now(),
+        updatedAt: Date.now()
+    };
+    if (idx >= 0) reqs[idx] = entry;
+    else reqs.push(entry);
+    saveReentryRequests(reqs);
+    document.getElementById("reentryStatusText").textContent = "Continue request sent to Admin. Ask Admin to approve your re-entry, then click Login / Continue Exam.";
+}
+
+function studentLogin() {
+    loadData();
+    const u = document.getElementById("loginUser").value.trim(), p = document.getElementById("loginPass").value.trim(), err = document.getElementById("loginError");
+    err.textContent = "";
+    document.getElementById("reentryRequestBox").classList.add("hidden");
+    if (!u || !p) { err.textContent = "Enter username and password."; return; }
+    const stu = students.find(s => s.username === u && s.password === p);
+    if (!stu) { err.textContent = "Invalid username or password."; return; }
+    if (!stu.active) { err.textContent = "You are not active. Contact your teacher."; return; }
+    if (!examMasterEnabled) { err.textContent = "Exams are currently paused by Admin."; return; }
+    const matches = getMatchingSchedulesForStudent(stu);
+    if (!matches.length) { err.textContent = "No active exam available for your grade/classroom at this time."; return; }
+    const selField = document.getElementById("examSelectField"), sel = document.getElementById("availableExamSelect");
+    if (matches.length > 1) {
+        if (selField.classList.contains("hidden")) {
+            sel.innerHTML = "";
+            matches.forEach(m => {
+                const o = document.createElement("option"); o.value = m.id;
+                const sKey = getStateStorageKey(stu.username, m);
+                const exSaved = JSON.parse(localStorage.getItem(sKey) || "null");
+                const tag = exSaved ? " [Saved - Resume]" : "";
+                o.textContent = `${m.subject} (Grade ${m.grade} ${m.section || "ALL"} - ${m.duration}m)${tag}`;
+                sel.appendChild(o);
+            });
+            selField.classList.remove("hidden");
+            err.style.color = "#1a3d8f";
+            err.textContent = "Multiple active exams found. Select your subject and click Login again.";
+            return;
+        }
+        activeSchedule = matches.find(m => m.id === sel.value) || matches[0];
+    } else {
+        activeSchedule = matches[0];
+    }
+    const saved = JSON.parse(localStorage.getItem(getStateStorageKey(stu.username, activeSchedule)) || "null");
+    const hasSavedSession = Boolean(saved && saved.username === stu.username && Array.isArray(saved.questions) && saved.questions.length > 0);
+    if (hasSavedSession && !hasAdminContinuePermission(stu.username, activeSchedule)) {
+        pendingReentryContext = { stu, sched: activeSchedule, saved };
+        err.style.color = "#b91c1c";
+        err.textContent = "Your previous exam session requires Admin permission to continue.";
+        document.getElementById("reentryStatusText").textContent = "Admin permission is required before continuing an interrupted/exited exam session.";
+        document.getElementById("reentryRequestBox").classList.remove("hidden");
+        return;
+    }
+    if (hasSavedSession) consumeOneTimePermissionIfNeeded(stu.username, activeSchedule);
+    savedState = hasSavedSession ? saved : null;
+    currentStudent = stu;
+    startExam();
+}
+
+function studentLogoutSaveProgress() {
+    saveCurrentAnswer();
+    saveExamState("logout");
+    recordInterruptionRequest("Logged Out");
+    if (timerInterval) clearInterval(timerInterval);
+    examActiveLock = false;
+    allowUnload = true;
+    exitExamFullscreen();
+    alert("Your exam progress and remaining time have been saved. Log back in (with Admin permission if required) to continue.");
+    window.location.reload();
+}
+
+function hasAlreadySubmitted(username, subject, scheduleId) {
+    return JSON.parse(localStorage.getItem("wgss_results") || "[]").some(
+        r => r.username === username && r.subject === subject && (!scheduleId || !r.scheduleId || r.scheduleId === scheduleId)
+    );
+}
+
+function startExam() {
+    examActiveLock = true;
+    allowUnload = false;
+    enterExamFullscreen();
+    document.getElementById("loginSection").classList.add("hidden");
+    document.getElementById("examSection").classList.remove("hidden");
+    document.getElementById("flagPanel").classList.remove("hidden");
+    document.getElementById("studentLogoutBtn").classList.remove("hidden");
+    document.getElementById("fullscreenToggleBtn").classList.remove("hidden");
+    document.getElementById("examHeading").textContent = `${activeSchedule.subject} Exam (Grade ${activeSchedule.grade})`;
+    loadStudentPhoto(currentStudent.photoId).then(photo => {
+        if (photo) { const pImg = document.getElementById("profilePhoto"); pImg.src = photo; pImg.style.display = "block"; }
+    });
+    document.getElementById("profileInfo").innerHTML =
+        "<b>" + currentStudent.first + " " + currentStudent.father + " " + (currentStudent.grand || "") + "</b><br>" +
+        "Username: " + currentStudent.username + " | Subject: <b>" + activeSchedule.subject + "</b><br>" +
+        "Grade: " + currentStudent.grade + " | Section: " + (currentStudent.section || "");
+    document.getElementById("profileBox").classList.remove("hidden");
+    const resumeBanner = document.getElementById("resumeBanner");
+    buildExamQuestions();
+    if (!Array.isArray(examQuestions) || examQuestions.length === 0) {
+        if (savedState && Array.isArray(savedState.questions) && savedState.questions.length > 0) {
+            examQuestions = savedState.questions;
+        }
+    }
+    if (examQuestions.length > 0) {
+        if (savedState && Array.isArray(savedState.questions) && savedState.questions.length > 0) {
+            examQuestions = savedState.questions;
+            studentAnswers = savedState.answers || new Array(examQuestions.length).fill("");
+            flagged = savedState.flagged || new Array(examQuestions.length).fill(false);
+            currentIndex = Math.min(savedState.index || 0, examQuestions.length - 1);
+            timerSeconds = computeRemainingSecondsFromSaved(savedState, activeSchedule.duration * 60);
+            const reasonText = savedState.reason === "logout" ? "after logging out" : "after interruption / power loss";
+            resumeBanner.textContent = `Resumed saved exam session ${reasonText}. Remaining time: ${Math.floor(timerSeconds / 60)}m ${timerSeconds % 60}s.`;
+            resumeBanner.classList.remove("hidden");
+            savedState = null;
+            const extraRawInit = localStorage.getItem("wgss_exam_extra_time");
+            if (extraRawInit) {
+                try {
+                    const exInit = JSON.parse(extraRawInit);
+                    const appliedKeyInit = `wgss_extra_applied_${currentStudent.username}_${activeSchedule.id}`;
+                    if (exInit && exInit.ts && Number(localStorage.getItem(appliedKeyInit) || "0") >= Number(exInit.ts)) {
+                        lastAppliedExtraTs = Math.max(lastAppliedExtraTs, Number(exInit.ts));
+                    }
+                } catch (_) {}
+            }
+            saveExamState("resumed");
+        } else {
+            resumeBanner.classList.add("hidden");
+            currentIndex = 0;
+            studentAnswers = new Array(examQuestions.length).fill("");
+            flagged = new Array(examQuestions.length).fill(false);
+            timerSeconds = activeSchedule.duration * 60;
+            saveExamState("started");
+        }
+        startTimer(); renderQuestionPage(); renderFlagButtons(); updateSubmitState();
+        if (timerSeconds <= 0) {
+            autoSubmitOnTimeUp();
+        }
+    }
+}
+
+function loadStudentPhoto(id) {
+    return new Promise(resolve => {
+        if (!id) return resolve(null);
+        const request = indexedDB.open("wgss_exam_db", 1);
+        request.onsuccess = e => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains("student_photos")) return resolve(null);
+            const req = db.transaction("student_photos", "readonly").objectStore("student_photos").get(id);
+            req.onsuccess = () => resolve(req.result ? req.result.data : null);
+            req.onerror = () => resolve(null);
+        };
+        request.onerror = () => resolve(null);
+    });
+}
+function buildExamQuestions() {
+    if (savedState && Array.isArray(savedState.questions) && savedState.questions.length > 0) {
+        examQuestions = savedState.questions;
+        return;
+    }
+    const all = questions.filter(q => String(q.grade) === String(activeSchedule.grade) && q.subject === activeSchedule.subject);
+    if (all.length === 0) {
+        examQuestions = [];
+        document.getElementById("questionsContainer").innerHTML = "<p style='color:red;'>No questions found for this exam. Contact your teacher.</p>";
+        document.getElementById("examForm").querySelector("button[type='submit']").disabled = true;
+        return;
+    }
+    examQuestions = shuffleArray(all.slice());
+}
+function saveExamState(reason) {
+    if (!currentStudent || !activeSchedule || !examQuestions.length) return;
+    localStorage.setItem(getStateStorageKey(currentStudent.username, activeSchedule), JSON.stringify({
+        username: currentStudent.username,
+        scheduleId: activeSchedule.id,
+        subject: activeSchedule.subject,
+        time: timerSeconds,
+        answers: studentAnswers,
+        index: currentIndex,
+        flagged,
+        questions: examQuestions,
+        lastSavedAt: Date.now(),
+        reason: reason || "autosave"
+    }));
+}
+function renderQuestionPage() {
+    const q = examQuestions[currentIndex], num = currentIndex + 1;
+    let html = `<div class="question-block"><div class="question-title">Q${num}. ${q.question || ""}<button type="button" onclick="toggleFlag(${currentIndex})" style="float:right;background:${flagged[currentIndex] ? '#facc15' : '#ddd'};color:#000;">⚑</button></div><img id="qImageDisplay" class="question-img hidden" alt="Question Image"><div class="options">`;
+    if (q.type === "TF") {
+        html += `<label><input type="radio" name="ans" value="T"> True</label><label><input type="radio" name="ans" value="F"> False</label>`;
+    } else {
+        html += `<label><input type="radio" name="ans" value="A"> A) ${q.A || ""}</label><img id="optImg_A" class="option-img hidden">`;
+        html += `<label><input type="radio" name="ans" value="B"> B) ${q.B || ""}</label><img id="optImg_B" class="option-img hidden">`;
+        html += `<label><input type="radio" name="ans" value="C"> C) ${q.C || ""}</label><img id="optImg_C" class="option-img hidden">`;
+        html += `<label><input type="radio" name="ans" value="D"> D) ${q.D || ""}</label><img id="optImg_D" class="option-img hidden">`;
+    }
+    html += `</div></div><div style="display:flex;justify-content:space-between;margin-top:10px;"><button type="button" onclick="prevQuestion()" ${currentIndex===0?'disabled':''}>Previous</button><button type="button" onclick="nextQuestion()" ${currentIndex===examQuestions.length-1?'disabled':''}>Next</button></div><div style="text-align:center;margin-top:8px;font-size:12px;color:#555;">Question ${num} of ${examQuestions.length}</div>`;
+    document.getElementById("questionsContainer").innerHTML = html;
+    if (q.imageId) loadStudentPhoto(q.imageId).then(d => { if (d) { const el = document.getElementById("qImageDisplay"); if (el) { el.src = d; el.classList.remove("hidden"); } } });
+    if (q.type === "MC") {
+        [["A", q.optAImgId], ["B", q.optBImgId], ["C", q.optCImgId], ["D", q.optDImgId]].forEach(([opt, imgId]) => {
+            if (imgId) loadStudentPhoto(imgId).then(d => { if (d) { const el = document.getElementById("optImg_" + opt); if (el) { el.src = d; el.classList.remove("hidden"); } } });
+        });
+    }
+    if (studentAnswers[currentIndex]) { const sel = document.querySelector(`input[name="ans"][value="${studentAnswers[currentIndex]}"]`); if (sel) sel.checked = true; }
+    document.querySelectorAll("input[name='ans']").forEach(r => { r.addEventListener("change", () => { studentAnswers[currentIndex] = r.value; updateSubmitState(); renderFlagButtons(); saveExamState(); }); });
+}
+function toggleFlag(i) { flagged[i] = !flagged[i]; renderQuestionPage(); renderFlagButtons(); saveExamState(); }
+function renderFlagButtons() {
+    const flagButtons = document.getElementById("flagButtons"); flagButtons.innerHTML = "";
+    examQuestions.forEach((q, i) => {
+        const btn = document.createElement("button"); btn.type = "button"; btn.textContent = i + 1; btn.className = "flag-btn";
+        if (flagged[i]) btn.classList.add("flagged"); else if (studentAnswers[i]) btn.classList.add("answered"); else btn.classList.add("unanswered");
+        btn.onclick = () => { saveCurrentAnswer(); currentIndex = i; renderQuestionPage(); renderFlagButtons(); };
+        flagButtons.appendChild(btn);
+    });
+}
+function saveCurrentAnswer() { const sel = document.querySelector("input[name='ans']:checked"); studentAnswers[currentIndex] = sel ? sel.value : ""; updateSubmitState(); saveExamState(); }
+function nextQuestion() { saveCurrentAnswer(); if (currentIndex < examQuestions.length - 1) { currentIndex++; renderQuestionPage(); renderFlagButtons(); saveExamState(); } }
+function prevQuestion() { saveCurrentAnswer(); if (currentIndex > 0) { currentIndex--; renderQuestionPage(); renderFlagButtons(); saveExamState(); } }
+function updateSubmitState() {
+    const btn = document.getElementById("examForm").querySelector("button[type='submit']");
+    btn.disabled = !(studentAnswers.length === examQuestions.length && studentAnswers.every(a => a && a !== ""));
+}
+let lastAppliedExtraTs = 0;
+function startTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    updateTimerDisplay();
+    timerInterval = setInterval(() => {
+        const extraRaw = localStorage.getItem("wgss_exam_extra_time");
+        if (extraRaw) {
+            try {
+                const extraObj = JSON.parse(extraRaw);
+                const appliedKey = `wgss_extra_applied_${currentStudent.username}_${activeSchedule.id}`;
+                const lastAppliedForSession = Number(localStorage.getItem(appliedKey) || "0");
+                const eventTs = Number(extraObj.ts || 0);
+                if (extraObj && extraObj.minutes > 0 && eventTs > lastAppliedExtraTs && eventTs > lastAppliedForSession &&
+                    (extraObj.targetId === "ALL" || extraObj.targetId === activeSchedule.id)) {
+                    lastAppliedExtraTs = eventTs;
+                    localStorage.setItem(appliedKey, String(eventTs));
+                    timerSeconds += extraObj.minutes * 60;
+                    const rb = document.getElementById("resumeBanner");
+                    if (rb) {
+                        rb.textContent = `Extra time added: +${extraObj.minutes} minute(s). Remaining time: ${Math.floor(timerSeconds / 60)}m ${timerSeconds % 60}s.`;
+                        rb.classList.remove("hidden");
+                    }
+                    saveExamState("extra_time_added");
+                }
+            } catch (_) {}
+        }
+        timerSeconds--;
+        if (timerSeconds <= 0) { clearInterval(timerInterval); timerSeconds = 0; updateTimerDisplay(); autoSubmitOnTimeUp(); }
+        else { updateTimerDisplay(); saveExamState(); }
+    }, 1000);
+}
+function updateTimerDisplay() { document.getElementById("timerBox").textContent = "Time: " + String(Math.floor(timerSeconds / 60)).padStart(2,"0") + ":" + String(timerSeconds % 60).padStart(2,"0"); }
+function autoSubmitOnTimeUp() {
+    const examMsg = document.getElementById("examMsg"); examMsg.style.color = "red"; examMsg.textContent = "Time is over. Submitting your exam...";
+    document.getElementById("examForm").querySelector("button[type='submit']").disabled = false; setTimeout(() => { submitExam(); }, 1000);
+}
+function submitExam(e) {
+    if (e) e.preventDefault();
+    clearInterval(timerInterval); saveCurrentAnswer();
+    examActiveLock = false; allowUnload = true;
+    exitExamFullscreen();
+    if (!currentStudent || !activeSchedule || examQuestions.length === 0) return;
+    const answers = []; let score = 0, total = 0;
+    examQuestions.forEach((q, idx) => {
+        const ans = studentAnswers[idx] || ""; answers.push(ans);
+        if (q.type === "TF") { total += markSettings.tfMark; if (ans === q.correct) score += markSettings.tfMark; }
+        else { total += markSettings.mcMark; if (ans === q.correct) score += markSettings.mcMark; }
+    });
+    const percent = total > 0 ? Math.round((score / total) * 100) : 0;
+    let results = JSON.parse(localStorage.getItem("wgss_results") || "[]");
+    results.push({
+        id: "R" + Date.now(), scheduleId: activeSchedule.id, username: currentStudent.username,
+        name: currentStudent.first + " " + currentStudent.father, grade: currentStudent.grade,
+        section: currentStudent.section || "", subject: activeSchedule.subject, score, total, percent,
+        questions: examQuestions, answers
+    });
+    localStorage.setItem("wgss_results", JSON.stringify(results));
+    localStorage.removeItem(getStateStorageKey(currentStudent.username, activeSchedule));
+    document.getElementById("examForm").querySelector("button[type='submit']").disabled = true;
+    const examMsg = document.getElementById("examMsg"); examMsg.style.color = "green"; examMsg.textContent = "Your exam has been submitted. Thank you.";
+    setTimeout(() => { window.location.reload(); }, 5000);
+}
+function shuffleArray(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+</script>
+</body>
+</html>

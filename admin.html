@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WGSS Exam Admin</title>
+<style>
+body { margin:0; font-family:Arial, sans-serif; background:#eef1f7; }
+header { background:#1a3d8f; color:#fff; padding:10px 20px; display:flex; align-items:center; justify-content:space-between; }
+.header-left { display:flex; align-items:center; }
+header img { height:50px; margin-right:10px; }
+header h1 { margin:0; font-size:20px; }
+.layout { display:flex; height:calc(100vh - 70px); }
+.sidebar {
+    width:220px; background:#1f2937; color:#fff; padding-top:10px;
+    display:flex; flex-direction:column;
+}
+.sidebar h3 { margin:10px 15px; font-size:14px; text-transform:uppercase; opacity:0.7; }
+.nav-item { padding:10px 15px; cursor:pointer; font-size:14px; }
+.nav-item:hover, .nav-item.active { background:#374151; }
+.content { flex:1; padding:20px; overflow-y:auto; }
+h2 { margin-top:0; color:#1a3d8f; }
+.hidden { display:none !important; }
+.field { margin-bottom:10px; }
+label { display:block; font-size:13px; margin-bottom:3px; }
+input[type="text"], input[type="password"], input[type="number"], input[type="datetime-local"], select, textarea {
+    width:100%; padding:7px; border-radius:4px; border:1px solid #bbb;
+    box-sizing:border-box; font-size:13px;
+}
+button {
+    background:#1a3d8f; color:#fff; border:none;
+    padding:7px 14px; border-radius:4px; cursor:pointer;
+    font-size:13px; margin:3px 2px;
+}
+button.danger { background:#b91c1c; }
+button.secondary { background:#4b5563; }
+button.success { background:#16a34a; }
+table {
+    width:100%; border-collapse:collapse; margin-top:10px; font-size:13px;
+}
+th, td {
+    border:1px solid #ddd; padding:6px 5px; text-align:left;
+}
+th { background:#e5e7eb; }
+.badge {
+    display:inline-block; padding:2px 6px; border-radius:3px; font-size:11px;
+}
+.badge.active { background:#16a34a; color:#fff; }
+.badge.inactive { background:#9ca3af; color:#111827; }
+.badge.scheduled { background:#2563eb; color:#fff; }
+.badge.pending { background:#f59e0b; color:#111827; font-weight:bold; }
+#resultBox {
+    white-space:pre-wrap; background:#f5f5f5; padding:10px;
+    border-radius:6px; border:1px solid #ccc; margin-top:10px;
+    max-height:300px; overflow-y:auto; font-family:Consolas, monospace; font-size:12px;
+}
+.login-panel {
+    max-width:350px; margin:40px auto; background:#fff; padding:20px;
+    border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,0.15);
+}
+.eye-btn {
+    cursor:pointer; font-size:14px; padding:2px 6px;
+    background:#ddd; border-radius:4px; margin-left:4px;
+}
+.import-box {
+    background:#f9fafb; border:1px solid #d1d5db; padding:12px;
+    border-radius:6px; margin-top:15px;
+}
+.opt-img-preview {
+    max-width:120px; max-height:80px; margin-top:4px;
+    border:1px solid #ccc; border-radius:4px; display:block;
+}
+.card-box {
+    background:#fff; border:1px solid #d1d5db; border-radius:6px; padding:14px; margin-bottom:15px;
+}
+</style>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+</head>
+<body>
+<header>
+    <div class="header-left">
+        <img src="wolkite.jpeg" alt="Logo" onerror="this.style.display='none'">
+        <h1>Wolkite Exam Admin Dashboard</h1>
+    </div>
+    <div id="headerSessionControls" class="hidden">
+        <span id="clockDisplay" style="font-size:12px; margin-right:12px;"></span>
+        <button type="button" class="secondary" onclick="logoutDashboard()">Logout</button>
+    </div>
+</header>
+
+<div id="adminLoginSection" class="login-panel">
+    <h2>Admin / Teacher Login</h2>
+    <div class="field">
+        <label>Role</label>
+        <select id="loginRole" onchange="toggleLoginRole()">
+            <option value="admin">Admin</option>
+            <option value="teacher">Teacher</option>
+        </select>
+    </div>
+    <div class="field hidden" id="teacherUserField">
+        <label>Teacher Username</label>
+        <input type="text" id="teacherLoginUser" placeholder="TCH001" onkeydown="if(event.key==='Enter') adminLogin()">
+    </div>
+    <div class="field">
+        <label id="loginPassLabel">Admin Password</label>
+        <div style="display:flex;align-items:center;">
+            <input type="password" id="adminPassword" style="flex:1;" onkeydown="if(event.key==='Enter') adminLogin()">
+            <button type="button" onclick="toggleAdminPassword()" style="margin-left:5px;">👁</button>
+        </div>
+    </div>
+    <button type="button" onclick="adminLogin()">Login</button>
+    <p id="adminLoginError" style="color:red; font-size:13px;"></p>
+</div>
+
+<div id="app" class="layout hidden">
+    <div class="sidebar">
+        <h3>Navigation</h3>
+        <div class="nav-item active" id="nav-students" onclick="showPage('students', this)">Students</div>
+        <div class="nav-item" id="nav-teachers" onclick="showPage('teachers', this)">Teachers</div>
+        <div class="nav-item" id="nav-subjects" onclick="showPage('subjects', this)">Subjects</div>
+        <div class="nav-item" id="nav-questions" onclick="showPage('questions', this)">Question Bank</div>
+        <div class="nav-item" id="nav-exam" onclick="showPage('exam', this)">Exam Settings</div>
+        <div class="nav-item" id="nav-marks" onclick="showPage('marks', this)">Mark Settings</div>
+        <div class="nav-item" id="nav-results" onclick="showPage('results', this)">Results</div>
+        <div class="nav-item" id="nav-system" onclick="showPage('system', this)">System & Passwords</div>
+    </div>
+
+    <div class="content">
+        <div id="page-students">
+            <h2>Students</h2>
+            <div style="display:flex; gap:20px; flex-wrap:wrap;">
+                <div style="flex:1; min-width:260px;">
+                    <h3>Add / Edit Student</h3>
+                    <div class="field"><label>First Name (CAPITAL)</label><input type="text" id="stuFirst"></div>
+                    <div class="field"><label>Father Name (CAPITAL)</label><input type="text" id="stuFather"></div>
+                    <div class="field"><label>Grand Father Name (CAPITAL)</label><input type="text" id="stuGrand"></div>
+                    <div class="field"><label>Gender</label><select id="stuGender"><option value="">Select</option><option>MALE</option><option>FEMALE</option></select></div>
+                    <div class="field"><label>Grade Level</label><select id="stuGrade"><option value="">Select</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select></div>
+                    <div class="field"><label>Section / Classroom</label><input type="text" id="stuSection" placeholder="10A"></div>
+                    <div class="field"><label>Phone</label><input type="text" id="stuPhone" placeholder="09..."></div>
+                    <div class="field"><label>Password (auto if blank when adding)</label><input type="text" id="stuPassword" placeholder="Leave blank for auto"></div>
+                    <div class="field"><label>Photo</label><input type="file" id="stuPhoto" accept="image/*"></div>
+                    <div class="field"><label>Active</label><select id="stuActive"><option value="true">Active</option><option value="false">Inactive</option></select></div>
+                    <button type="button" onclick="saveStudent()">Save Student</button>
+                    <button type="button" class="secondary" onclick="clearStudentForm()">Clear</button>
+                    <p id="studentStatus" style="font-size:13px;"></p>
+                </div>
+                <div style="flex:2; min-width:320px;">
+                    <h3>Student List</h3>
+                    <table id="studentsTable"><thead><tr><th>#</th><th>Username</th><th>Password</th><th>Name</th><th>Grade</th><th>Section</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                    <button type="button" onclick="downloadStudentListCSV()">Export Students (CSV)</button>
+                    <input type="file" id="importStudentsFile" accept=".csv" style="display:none;" onchange="importStudentsCSV(event)">
+                    <button type="button" onclick="document.getElementById('importStudentsFile').click()">Import Students (CSV)</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-teachers" class="hidden">
+            <h2>Teachers</h2>
+            <div style="display:flex; gap:20px; flex-wrap:wrap;">
+                <div style="flex:1; min-width:260px;">
+                    <h3>Add / Edit Teacher</h3>
+                    <div class="field"><label>Full Name</label><input type="text" id="tchName"></div>
+                    <div class="field"><label>Username (auto if blank)</label><input type="text" id="tchUsername" placeholder="TCH001"></div>
+                    <div class="field"><label>Password (auto if blank)</label><input type="text" id="tchPassword"></div>
+                    <div class="field"><label>Assigned Subject</label><select id="tchSubject"></select></div>
+                    <div class="field"><label>Active</label><select id="tchActive"><option value="true">Active</option><option value="false">Inactive</option></select></div>
+                    <button type="button" onclick="saveTeacher()">Save Teacher</button>
+                    <button type="button" class="secondary" onclick="clearTeacherForm()">Clear</button>
+                    <p id="teacherStatus" style="font-size:13px;"></p>
+                </div>
+                <div style="flex:2; min-width:320px;">
+                    <h3>Teacher List</h3>
+                    <table id="teachersTable"><thead><tr><th>#</th><th>Username</th><th>Password</th><th>Name</th><th>Subject</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-subjects" class="hidden">
+            <h2>Subjects</h2>
+            <div style="display:flex; gap:20px; flex-wrap:wrap;">
+                <div style="flex:1; min-width:260px;">
+                    <h3>Add / Edit Subject</h3>
+                    <div class="field"><label>Subject Name</label><input type="text" id="subName"></div>
+                    <button type="button" onclick="saveSubject()">Save Subject</button>
+                    <button type="button" class="secondary" onclick="clearSubjectForm()">Clear</button>
+                    <p id="subjectStatus" style="font-size:13px;"></p>
+                </div>
+                <div style="flex:2; min-width:320px;">
+                    <h3>Subject List</h3>
+                    <table id="subjectsTable"><thead><tr><th>#</th><th>Subject</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-questions" class="hidden">
+            <h2>Question Bank <span id="loggedTeacherBadge" style="font-size:13px; color:#4b5563;"></span></h2>
+            <div style="display:flex; gap:20px; flex-wrap:wrap;">
+                <div style="flex:1; min-width:260px;">
+                    <h3>Add / Edit Question</h3>
+                    <div class="field"><label>Grade</label><select id="qGrade"><option value="">Select</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select></div>
+                    <div class="field"><label>Subject</label><select id="qSubject"></select></div>
+                    <div class="field"><label>Type</label><select id="qType"><option value="TF">True / False</option><option value="MC">Multiple Choice</option></select></div>
+                    <div class="field"><label>Question Text</label><input type="text" id="qText"></div>
+                    <div class="field">
+                        <label>Question Image (Optional)</label>
+                        <input type="file" id="qImage" accept="image/*" onchange="previewQuestionImage(event)">
+                        <img id="qImagePreview" src="" class="hidden" style="max-width:100%; max-height:120px; margin-top:5px; border:1px solid #ccc; border-radius:4px;">
+                        <button type="button" class="secondary hidden" id="clearQImgBtn" onclick="clearQuestionImage()">Remove Image</button>
+                    </div>
+                    <div id="mcOptions" class="hidden">
+                        <div class="field"><label>Option A</label><input type="text" id="qA" placeholder="Option A text"><input type="file" id="qAImg" accept="image/*" onchange="previewOptionImage('A', event)" style="margin-top:4px;"><img id="qAImgPreview" src="" class="opt-img-preview hidden"><button type="button" class="secondary hidden" id="clearOptAImgBtn" onclick="clearOptionImage('A')">Remove A Image</button></div>
+                        <div class="field"><label>Option B</label><input type="text" id="qB" placeholder="Option B text"><input type="file" id="qBImg" accept="image/*" onchange="previewOptionImage('B', event)" style="margin-top:4px;"><img id="qBImgPreview" src="" class="opt-img-preview hidden"><button type="button" class="secondary hidden" id="clearOptBImgBtn" onclick="clearOptionImage('B')">Remove B Image</button></div>
+                        <div class="field"><label>Option C</label><input type="text" id="qC" placeholder="Option C text"><input type="file" id="qCImg" accept="image/*" onchange="previewOptionImage('C', event)" style="margin-top:4px;"><img id="qCImgPreview" src="" class="opt-img-preview hidden"><button type="button" class="secondary hidden" id="clearOptCImgBtn" onclick="clearOptionImage('C')">Remove C Image</button></div>
+                        <div class="field"><label>Option D</label><input type="text" id="qD" placeholder="Option D text"><input type="file" id="qDImg" accept="image/*" onchange="previewOptionImage('D', event)" style="margin-top:4px;"><img id="qDImgPreview" src="" class="opt-img-preview hidden"><button type="button" class="secondary hidden" id="clearOptDImgBtn" onclick="clearOptionImage('D')">Remove D Image</button></div>
+                    </div>
+                    <div class="field"><label>Correct Answer</label><select id="qCorrect"><option value="">Select</option><option value="T">True</option><option value="F">False</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select></div>
+                    <button type="button" onclick="saveQuestion()">Save Question</button>
+                    <button type="button" class="secondary" onclick="clearQuestionForm()">Clear</button>
+                    <p id="questionStatus" style="font-size:13px;"></p>
+                    <div class="import-box">
+                        <h4 style="margin-top:0; color:#1a3d8f;">Import Questions (Word / PDF / Image)</h4>
+                        <div class="field"><label>From Word (.docx)</label><input type="file" id="importWordFile" accept=".docx" onchange="importQuestionsWord(event)"></div>
+                        <div class="field"><label>From PDF (.pdf)</label><input type="file" id="importPdfFile" accept=".pdf" onchange="importQuestionsPDF(event)"></div>
+                        <div class="field"><label>From Image / Camera Capture</label><input type="file" id="importImgFile" accept="image/*" onchange="importQuestionsImage(event)"><button type="button" onclick="openCamera()">Capture from Camera</button></div>
+                        <div id="cameraBox" class="hidden" style="margin-top:8px;"><video id="cameraVideo" width="100%" autoplay style="border:1px solid #ccc; border-radius:4px;"></video><button type="button" onclick="captureFromCamera()">Take Photo & Extract</button><button type="button" class="danger" onclick="closeCamera()">Close Camera</button><canvas id="cameraCanvas" class="hidden"></canvas></div>
+                        <div class="field" style="margin-top:8px;"><label>Extracted Text Preview</label><textarea id="extractedTextBox" rows="5"></textarea><button type="button" onclick="parseExtractedText()">Parse & Add Questions</button></div>
+                        <p id="importExtractStatus" style="font-size:12px; color:#1a3d8f;"></p>
+                    </div>
+                </div>
+                <div style="flex:2; min-width:320px;">
+                    <h3>My Questions</h3>
+                    <table id="questionsTable"><thead><tr><th>#</th><th>Grade</th><th>Subject</th><th>Type</th><th>Question</th><th>Image</th><th>Correct</th><th>By</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                    <button type="button" onclick="downloadQuestionsCSV()">Export My Questions (CSV)</button>
+                    <input type="file" id="importQuestionsFile" accept=".csv" style="display:none;" onchange="importQuestionsCSV(event)">
+                    <button type="button" onclick="document.getElementById('importQuestionsFile').click()">Import Questions (CSV)</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-exam" class="hidden">
+            <h2>Exam Settings & Schedule Control</h2>
+            <div id="adminMasterExamBox" class="card-box">
+                <h3 style="margin-top:0;">Admin Overall Exam Control & Re-Entry Permission</h3>
+                <p id="masterExamStatusText" style="font-size:13px; margin:5px 0 10px 0;"></p>
+                <button type="button" class="success" onclick="setMasterExamEnabled(true)">Enable All Active Exams</button>
+                <button type="button" class="danger" onclick="setMasterExamEnabled(false)">Pause / Disable All Exams</button>
+                <hr style="margin:12px 0;">
+                <div class="field" style="max-width:480px;">
+                    <label>Power-Off / Exit Exam Continue Permission Mode</label>
+                    <select id="reentryModeSelect" onchange="saveReentryPolicy()">
+                        <option value="specific">Specific Admin Permission (Admin approves student/exam resume)</option>
+                        <option value="whole">Whole Permission (Students can continue automatically on login)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="teacherExamNoticeBox" class="card-box hidden"><p id="teacherExamNoticeText" style="margin:0; font-size:13px;"></p></div>
+
+            <div class="card-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <h3 style="margin:0;">Student Continue / Re-Entry Permissions (Power Off / Exit Exam)</h3>
+                    <div>
+                        <button type="button" class="secondary" onclick="renderReentryPanel()">Refresh</button>
+                        <button type="button" class="success" onclick="grantAllPendingReentry()">Approve All Pending</button>
+                    </div>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:10px;">
+                    <div class="field" style="margin:0; min-width:190px;"><label>Student</label><select id="manualPermStudent"></select></div>
+                    <div class="field" style="margin:0; min-width:190px;"><label>Exam Session</label><select id="manualPermSchedule"></select></div>
+                    <div class="field" style="margin:0; min-width:160px;">
+                        <label>Permission Type</label>
+                        <select id="manualPermScope">
+                            <option value="once">One-Time Continue</option>
+                            <option value="whole">Whole Session</option>
+                        </select>
+                    </div>
+                    <button type="button" class="success" onclick="grantManualReentry()">Grant Continue Permission</button>
+                </div>
+                <table id="reentryTable">
+                    <thead><tr><th>#</th><th>Student</th><th>Grade/Sec</th><th>Subject</th><th>Reason</th><th>Saved Time</th><th>Status</th><th>Actions</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div style="display:flex; gap:20px; flex-wrap:wrap;">
+                <div style="flex:1; min-width:280px;" class="card-box">
+                    <h3 style="margin-top:0;">Add / Edit Exam Session</h3>
+                    <div class="field"><label>Exam Grade</label><select id="examGrade"><option value="">Select</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select></div>
+                    <div class="field"><label>Classroom / Section (Blank = All Sections, or e.g. 10A)</label><input type="text" id="examSection" placeholder="ALL or 10A"></div>
+                    <div class="field"><label>Exam Subject</label><select id="examSubject"></select></div>
+                    <div class="field"><label>Exam Duration (minutes)</label><input type="number" id="examDuration" min="1" value="40"></div>
+                    <div class="field"><label>Schedule Mode (Computer Date & Time)</label><select id="examScheduleMode" onchange="toggleScheduleFields()"><option value="manual">Manual Active Toggle</option><option value="window">Computer Date & Time Window</option></select></div>
+                    <div id="scheduleWindowFields" class="hidden">
+                        <div class="field"><label>Start Date & Time</label><input type="datetime-local" id="examStartAt"></div>
+                        <div class="field"><label>End Date & Time</label><input type="datetime-local" id="examEndAt"></div>
+                    </div>
+                    <div class="field"><label>Session Status</label><select id="examActive"><option value="true">Active</option><option value="false">Inactive</option></select></div>
+                    <button type="button" onclick="saveExamSchedule()">Save Exam Session</button>
+                    <button type="button" class="secondary" onclick="clearExamScheduleForm()">Clear</button>
+                    <p id="examStatus" style="font-size:13px;"></p>
+                </div>
+                <div style="flex:2; min-width:340px;" class="card-box">
+                    <h3 style="margin-top:0;">Exam Sessions (Multiple Subjects / Classrooms Supported)</h3>
+                    <table id="examSchedulesTable"><thead><tr><th>#</th><th>Grade</th><th>Classroom</th><th>Subject</th><th>Duration</th><th>Date/Time Window</th><th>Live Status</th><th>Owner</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                    <hr style="margin:20px 0;">
+                    <h3>Extra Time Control</h3>
+                    <div class="field"><label>Target Exam Session</label><select id="extraTimeTarget"></select></div>
+                    <div class="field"><label>Extra Time (minutes)</label><input type="number" id="extraTime" min="1" value="5"></div>
+                    <button type="button" onclick="applyExtraTime()">Apply Extra Time</button>
+                    <p id="extraTimeStatus" style="font-size:13px;"></p>
+                </div>
+            </div>
+        </div>
+
+        <div id="page-marks" class="hidden">
+            <h2>Mark Settings</h2>
+            <div class="field"><label>Mark per True/False Question</label><input type="number" id="tfMark" min="0" step="0.1"></div>
+            <div class="field"><label>Mark per Multiple Choice Question</label><input type="number" id="mcMark" min="0" step="0.1"></div>
+            <button type="button" onclick="saveMarkSettings()">Save Mark Settings</button>
+            <p id="markStatus" style="font-size:13px;"></p>
+        </div>
+
+        <div id="page-results" class="hidden">
+            <h2>Results</h2>
+            <button type="button" onclick="loadResults()">Refresh Results</button>
+            <button type="button" onclick="downloadAllResults()">Download ALL Results</button>
+            <table id="resultsTable" style="margin-top:10px;"><thead><tr><th>#</th><th>Username</th><th>Name</th><th>Grade</th><th>Section</th><th>Subject</th><th>Score</th><th>Percent</th><th>Actions</th></tr></thead><tbody></tbody></table>
+            <div id="resultBox"></div>
+        </div>
+
+        <div id="page-system" class="hidden">
+            <h2>System & Password Management</h2>
+            <div class="card-box" style="max-width:520px;">
+                <h3 style="margin-top:0;">Change Admin Password</h3>
+                <div class="field"><label>Current Admin Password</label><input type="password" id="curAdminPw"></div>
+                <div class="field"><label>New Admin Password</label><input type="password" id="newAdminPw"></div>
+                <div class="field"><label>Confirm New Admin Password</label><input type="password" id="confirmAdminPw"></div>
+                <button type="button" onclick="changeAdminPassword()">Update Admin Password</button>
+                <p id="adminPwStatus" style="font-size:13px;"></p>
+            </div>
+            <div class="card-box" style="max-width:520px;">
+                <h3 style="margin-top:0;">Quick Password Reset (Teacher / Student)</h3>
+                <div class="field"><label>Account Type</label><select id="pwResetType" onchange="populatePwResetUsers()"><option value="teacher">Teacher</option><option value="student">Student</option></select></div>
+                <div class="field"><label>Select User</label><select id="pwResetUser"></select></div>
+                <div class="field"><label>New Password</label><input type="text" id="pwResetNewValue" placeholder="Enter new password"></div>
+                <button type="button" onclick="applyQuickPasswordReset()">Set New Password</button>
+                <p id="quickPwStatus" style="font-size:13px;"></p>
+            </div>
+            <div class="card-box" style="max-width:520px;">
+                <h3 style="margin-top:0;">Backup & Reset</h3>
+                <button type="button" onclick="exportSystemData()">Export System Data</button>
+                <input type="file" id="importFile" accept=".json" style="margin-top:10px;display:none;" onchange="importSystemData(event)">
+                <button type="button" onclick="document.getElementById('importFile').click()">Import System Data</button>
+                <br><br>
+                <button type="button" class="danger" onclick="resetAll()">Reset ALL Data</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const DEFAULT_ADMIN_PASSWORD = "@Girum1065";
+let students = [], teachers = [], questions = [], subjects = [], markSettings = { tfMark: 1, mcMark: 1 };
+let examSchedules = [], examMasterEnabled = true, reentryMode = "specific";
+let editingStudentId = null, editingTeacherId = null, editingQuestionId = null, editingSubjectIndex = null, editingScheduleId = null;
+let currentRole = "admin", currentTeacher = null, currentQImageData = null, currentOptImageData = { A: null, B: null, C: null, D: null }, cameraStream = null, db = null;
+
+function getAdminPassword() { return localStorage.getItem("wgss_admin_password") || DEFAULT_ADMIN_PASSWORD; }
+function setAdminPassword(pw) { localStorage.setItem("wgss_admin_password", pw); }
+
+setInterval(() => {
+    const el = document.getElementById("clockDisplay");
+    if (el) el.textContent = "Computer Time: " + new Date().toLocaleString();
+    if (!document.getElementById("page-exam").classList.contains("hidden")) {
+        renderExamSchedules();
+        renderReentryPanel();
+    }
+}, 1000);
+
+function openDB() {
+    return new Promise((resolve, reject) => {
+        if (db) return resolve(db);
+        const request = indexedDB.open("wgss_exam_db", 1);
+        request.onupgradeneeded = (e) => {
+            const _db = e.target.result;
+            if (!_db.objectStoreNames.contains("student_photos")) _db.createObjectStore("student_photos", { keyPath: "id" });
+        };
+        request.onsuccess = (e) => { db = e.target.result; resolve(db); };
+        request.onerror = (e) => reject(e);
+    });
+}
+function savePhotoToDB(id, dataUrl) { if (!dataUrl) return; openDB().then(db => db.transaction("student_photos", "readwrite").objectStore("student_photos").put({ id, data: dataUrl })); }
+function loadPhotoFromDB(id) {
+    return new Promise((resolve) => {
+        if (!id) return resolve(null);
+        openDB().then(db => {
+            const req = db.transaction("student_photos", "readonly").objectStore("student_photos").get(id);
+            req.onsuccess = () => resolve(req.result ? req.result.data : null);
+            req.onerror = () => resolve(null);
+        });
+    });
+}
+function deleteAllPhotosFromDB() {
+    return new Promise((resolve) => {
+        const delReq = indexedDB.deleteDatabase("wgss_exam_db");
+        delReq.onsuccess = () => { db = null; resolve(); };
+        delReq.onerror = () => resolve();
+        delReq.onblocked = () => resolve();
+    });
+}
+function compressImage(file, maxWidth, quality, callback) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+            let w = img.width, h = img.height;
+            if (w > maxWidth) { h = Math.round(h * (maxWidth / w)); w = maxWidth; }
+            const canvas = document.createElement("canvas");
+            canvas.width = w; canvas.height = h;
+            canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+            callback(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+function toggleLoginRole() {
+    const role = document.getElementById("loginRole").value;
+    document.getElementById("teacherUserField").classList.toggle("hidden", role !== "teacher");
+    document.getElementById("loginPassLabel").textContent = (role === "teacher") ? "Teacher Password" : "Admin Password";
+}
+function toggleAdminPassword() { const p = document.getElementById("adminPassword"); p.type = (p.type === "password") ? "text" : "password"; }
+function adminLogin() {
+    const role = document.getElementById("loginRole").value, pw = document.getElementById("adminPassword").value.trim(), err = document.getElementById("adminLoginError");
+    err.textContent = "";
+    if (role === "admin") {
+        if (pw !== getAdminPassword()) { err.textContent = "Wrong admin password."; return; }
+        currentRole = "admin"; currentTeacher = null;
+    } else {
+        const uname = document.getElementById("teacherLoginUser").value.trim();
+        teachers = JSON.parse(localStorage.getItem("wgss_teachers") || "[]");
+        const tch = teachers.find(t => t.username === uname && t.password === pw);
+        if (!tch) { err.textContent = "Invalid teacher username or password."; return; }
+        if (!tch.active) { err.textContent = "Teacher account is inactive. Contact Admin."; return; }
+        currentRole = "teacher"; currentTeacher = tch;
+    }
+    document.getElementById("adminLoginSection").classList.add("hidden");
+    document.getElementById("app").classList.remove("hidden");
+    document.getElementById("headerSessionControls").classList.remove("hidden");
+    loadSubjects(); initSubjectDropdowns(); loadAll();
+    if (currentRole === "teacher") {
+        ["students","teachers","subjects","marks","results","system"].forEach(id => document.getElementById("nav-" + id).classList.add("hidden"));
+        document.getElementById("nav-exam").classList.remove("hidden");
+        showPage("questions", document.getElementById("nav-questions"));
+        document.getElementById("loggedTeacherBadge").textContent = `(Logged in as: ${currentTeacher.name} - ${currentTeacher.subject})`;
+        document.getElementById("qSubject").value = currentTeacher.subject; document.getElementById("qSubject").disabled = true;
+        document.getElementById("examSubject").value = currentTeacher.subject; document.getElementById("examSubject").disabled = true;
+    } else {
+        ["students","teachers","subjects","questions","exam","marks","results","system"].forEach(id => document.getElementById("nav-" + id).classList.remove("hidden"));
+        document.getElementById("qSubject").disabled = false; document.getElementById("examSubject").disabled = false;
+        showPage("students", document.getElementById("nav-students"));
+    }
+}
+function logoutDashboard() { location.reload(); }
+function showPage(pageId, el) {
+    document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+    if (el) el.classList.add("active");
+    ["students","teachers","subjects","questions","exam","marks","results","system"].forEach(id => document.getElementById("page-" + id).classList.add("hidden"));
+    document.getElementById("page-" + pageId).classList.remove("hidden");
+    if (pageId === "system") populatePwResetUsers();
+    if (pageId === "exam") { renderExamSchedules(); renderReentryPanel(); }
+}
+
+function loadSubjects() {
+    subjects = JSON.parse(localStorage.getItem("wgss_subjects") || "[]");
+    if (!Array.isArray(subjects) || subjects.length === 0) { subjects = ["ICT","Mathematics","Physics","Chemistry","Biology","English"]; saveSubjects(); }
+}
+function saveSubjects() { localStorage.setItem("wgss_subjects", JSON.stringify(subjects)); }
+function renderSubjects() {
+    const tbody = document.querySelector("#subjectsTable tbody"); tbody.innerHTML = "";
+    subjects.forEach((s, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${idx + 1}</td><td>${s}</td><td><button type="button" onclick="editSubject(${idx})">Edit</button><button type="button" class="danger" onclick="deleteSubject(${idx})">Delete</button></td>`;
+        tbody.appendChild(tr);
+    });
+    initSubjectDropdowns();
+}
+function saveSubject() {
+    const name = document.getElementById("subName").value.trim();
+    if (!name) { setStatus("subjectStatus", "Subject name required.", true); return; }
+    if (editingSubjectIndex !== null) { subjects[editingSubjectIndex] = name; setStatus("subjectStatus", "Subject updated.", false); }
+    else { if (subjects.includes(name)) { setStatus("subjectStatus", "Subject already exists.", true); return; } subjects.push(name); setStatus("subjectStatus", "Subject added.", false); }
+    saveSubjects(); renderSubjects(); clearSubjectForm();
+}
+function editSubject(idx) { editingSubjectIndex = idx; document.getElementById("subName").value = subjects[idx]; }
+function deleteSubject(idx) { if (!confirm("Delete this subject?")) return; const removed = subjects[idx]; subjects.splice(idx, 1); saveSubjects(); renderSubjects(); questions = questions.filter(q => q.subject !== removed); saveQuestions(); renderQuestions(); }
+function clearSubjectForm() { editingSubjectIndex = null; document.getElementById("subName").value = ""; setStatus("subjectStatus", "", false); }
+function initSubjectDropdowns() {
+    [document.getElementById("qSubject"), document.getElementById("examSubject"), document.getElementById("tchSubject")].forEach(sel => {
+        if (!sel) return; sel.innerHTML = "";
+        subjects.forEach(sub => { const o = document.createElement("option"); o.value = sub; o.textContent = sub; sel.appendChild(o); });
+    });
+    if (currentRole === "teacher" && currentTeacher) { document.getElementById("qSubject").value = currentTeacher.subject; document.getElementById("examSubject").value = currentTeacher.subject; }
+}
+
+function loadExamSchedules() {
+    const raw = localStorage.getItem("wgss_exam_schedules");
+    examSchedules = raw ? JSON.parse(raw) : [];
+    const masterRaw = localStorage.getItem("wgss_exam_master_enabled");
+    examMasterEnabled = (masterRaw === null) ? true : (masterRaw === "true");
+    reentryMode = localStorage.getItem("wgss_reentry_mode") || "specific";
+    const mSel = document.getElementById("reentryModeSelect");
+    if (mSel) mSel.value = reentryMode;
+}
+function saveReentryPolicy() {
+    reentryMode = document.getElementById("reentryModeSelect").value || "specific";
+    localStorage.setItem("wgss_reentry_mode", reentryMode);
+    renderReentryPanel();
+}
+function saveExamSchedules() { localStorage.setItem("wgss_exam_schedules", JSON.stringify(examSchedules)); }
+function isScheduleCurrentlyLive(sched) {
+    if (!examMasterEnabled || !sched || !sched.active) return false;
+    if (sched.scheduleMode === "window") {
+        const now = Date.now(), s = sched.startAt ? new Date(sched.startAt).getTime() : null, e = sched.endAt ? new Date(sched.endAt).getTime() : null;
+        if (s && !isNaN(s) && now < s) return false;
+        if (e && !isNaN(e) && now > e) return false;
+    }
+    return true;
+}
+function getScheduleLiveBadge(sched) {
+    if (!examMasterEnabled) return '<span class="badge inactive">Paused by Admin</span>';
+    if (!sched.active) return '<span class="badge inactive">Inactive</span>';
+    if (sched.scheduleMode === "window") {
+        const now = Date.now(), s = sched.startAt ? new Date(sched.startAt).getTime() : null, e = sched.endAt ? new Date(sched.endAt).getTime() : null;
+        if (s && !isNaN(s) && now < s) return '<span class="badge scheduled">Scheduled</span>';
+        if (e && !isNaN(e) && now > e) return '<span class="badge inactive">Expired</span>';
+    }
+    return '<span class="badge active">Live / Active</span>';
+}
+
+function getReentryPermissions() { return JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}"); }
+function saveReentryPermissions(obj) { localStorage.setItem("wgss_reentry_permissions", JSON.stringify(obj)); }
+function getReentryRequests() { return JSON.parse(localStorage.getItem("wgss_reentry_requests") || "[]"); }
+function saveReentryRequests(arr) { localStorage.setItem("wgss_reentry_requests", JSON.stringify(arr)); }
+function permKey(username, scheduleId) { return `${username}__${scheduleId}`; }
+
+function populateManualReentryDropdowns() {
+    const stuSel = document.getElementById("manualPermStudent");
+    const schSel = document.getElementById("manualPermSchedule");
+    if (!stuSel || !schSel) return;
+    stuSel.innerHTML = "";
+    students.forEach(s => {
+        const o = document.createElement("option");
+        o.value = s.username;
+        o.textContent = `${s.username} - ${s.first} ${s.father} (G${s.grade}${s.section ? "-" + s.section : ""})`;
+        stuSel.appendChild(o);
+    });
+    schSel.innerHTML = "";
+    examSchedules.forEach(sc => {
+        if (currentRole === "teacher" && currentTeacher && sc.subject !== currentTeacher.subject && sc.createdBy !== currentTeacher.username) return;
+        const o = document.createElement("option");
+        o.value = sc.id;
+        o.textContent = `${sc.subject} (Grade ${sc.grade} ${sc.section || "ALL"})`;
+        schSel.appendChild(o);
+    });
+}
+function grantManualReentry() {
+    const u = document.getElementById("manualPermStudent").value;
+    const sid = document.getElementById("manualPermSchedule").value;
+    const scope = document.getElementById("manualPermScope").value;
+    if (!u || !sid) return;
+    const perms = getReentryPermissions();
+    perms[permKey(u, sid)] = { allowed: true, scope, grantedAt: Date.now() };
+    saveReentryPermissions(perms);
+    const reqs = getReentryRequests().map(r => (r.username === u && r.scheduleId === sid && r.status === "pending") ? Object.assign({}, r, { status: "approved", scope }) : r);
+    saveReentryRequests(reqs);
+    renderReentryPanel();
+}
+function revokePermission(username, scheduleId) {
+    const perms = getReentryPermissions();
+    delete perms[permKey(username, scheduleId)];
+    saveReentryPermissions(perms);
+    renderReentryPanel();
+}
+function grantAllPendingReentry() {
+    const reqs = getReentryRequests();
+    const perms = getReentryPermissions();
+    reqs.forEach(r => {
+        if (r.status === "pending") {
+            r.status = "approved";
+            r.scope = "once";
+            perms[permKey(r.username, r.scheduleId)] = { allowed: true, scope: "once", grantedAt: Date.now() };
+        }
+    });
+    saveReentryRequests(reqs);
+    saveReentryPermissions(perms);
+    renderReentryPanel();
+}
+function grantDirect(username, scheduleId, reqId, scope) {
+    const perms = getReentryPermissions();
+    perms[permKey(username, scheduleId)] = { allowed: true, scope, grantedAt: Date.now() };
+    saveReentryPermissions(perms);
+    if (reqId) {
+        const reqs = getReentryRequests().map(r => r.id === reqId ? Object.assign({}, r, { status: "approved", scope }) : r);
+        saveReentryRequests(reqs);
+    }
+    renderReentryPanel();
+}
+function renderReentryPanel() {
+    const tbody = document.querySelector("#reentryTable tbody");
+    if (!tbody) return;
+    populateManualReentryDropdowns();
+    const reqs = getReentryRequests();
+    const perms = getReentryPermissions();
+    tbody.innerHTML = "";
+    const rowsMap = new Map();
+    reqs.forEach(r => {
+        rowsMap.set(`${r.username}__${r.scheduleId}`, {
+            username: r.username, scheduleId: r.scheduleId, subject: r.subject,
+            reason: r.reason || "Interrupted", savedTime: r.savedTime,
+            reqId: r.id, reqStatus: r.status, updatedAt: r.updatedAt || r.createdAt || 0
+        });
+    });
+    for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("wgss_exam_state_")) {
+            try {
+                const st = JSON.parse(localStorage.getItem(k) || "null");
+                if (st && st.username && st.scheduleId) {
+                    const key = `${st.username}__${st.scheduleId}`;
+                    let rem = typeof st.time === "number" ? st.time : 0;
+                    if (st.lastSavedAt) rem = Math.max(0, rem - Math.floor((Date.now() - st.lastSavedAt) / 1000));
+                    if (!rowsMap.has(key)) {
+                        rowsMap.set(key, {
+                            username: st.username, scheduleId: st.scheduleId, subject: st.subject || "",
+                            reason: st.reason || "Saved Session", savedTime: rem,
+                            reqId: null, reqStatus: "in_progress", updatedAt: st.lastSavedAt || 0
+                        });
+                    } else {
+                        rowsMap.get(key).savedTime = rem;
+                    }
+                }
+            } catch (_) {}
+        }
+    }
+    const list = Array.from(rowsMap.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+    list.forEach((item, idx) => {
+        const stu = students.find(s => s.username === item.username) || {};
+        const perm = perms[permKey(item.username, item.scheduleId)];
+        let badge = '<span class="badge inactive">Needs Permission</span>';
+        if (reentryMode === "whole") badge = '<span class="badge active">Whole Auto-Allow</span>';
+        else if (perm && perm.allowed) badge = `<span class="badge active">Approved (${perm.scope === "whole" ? "Whole" : "Once"})</span>`;
+        else if (item.reqStatus === "pending") badge = '<span class="badge pending">Pending</span>';
+        const mins = Math.floor((item.savedTime || 0) / 60);
+        const secs = (item.savedTime || 0) % 60;
+        const tStr = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        let acts = `<button type="button" class="success" onclick="grantDirect('${item.username}','${item.scheduleId}','${item.reqId || ""}','once')">Allow Once</button>`;
+        acts += `<button type="button" onclick="grantDirect('${item.username}','${item.scheduleId}','${item.reqId || ""}','whole')">Allow Whole</button>`;
+        if (perm && perm.allowed) acts += `<button type="button" class="danger" onclick="revokePermission('${item.username}','${item.scheduleId}')">Revoke</button>`;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${idx + 1}</td><td>${item.username} (${stu.first || ""})</td><td>${stu.grade || ""} ${stu.section || ""}</td><td>${item.subject}</td><td>${item.reason}</td><td>${tStr}</td><td>${badge}</td><td>${acts}</td>`;
+        tbody.appendChild(tr);
+    });
+}
+
+function loadAll() {
+    students = JSON.parse(localStorage.getItem("wgss_students") || "[]");
+    teachers = JSON.parse(localStorage.getItem("wgss_teachers") || "[]");
+    questions = JSON.parse(localStorage.getItem("wgss_questions") || "[]");
+    markSettings = JSON.parse(localStorage.getItem("wgss_mark_settings") || '{"tfMark":1,"mcMark":1}');
+    loadExamSchedules(); renderStudents(); renderTeachers(); renderQuestions(); renderMarkSettings(); renderExamSchedules(); renderSubjects(); renderReentryPanel();
+}
+
+function generateTeacherUsername() { let maxNum = 0; teachers.forEach(t => { const m = /TCH(\d+)/.exec(t.username || ""); if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10)); }); return "TCH" + String(maxNum + 1).padStart(3, "0"); }
+function saveTeachers() { localStorage.setItem("wgss_teachers", JSON.stringify(teachers)); }
+function saveTeacher() {
+    const name = document.getElementById("tchName").value.trim(), subject = document.getElementById("tchSubject").value, active = document.getElementById("tchActive").value === "true";
+    let username = document.getElementById("tchUsername").value.trim(), password = document.getElementById("tchPassword").value.trim();
+    if (!name || !subject) { setStatus("teacherStatus", "Name and Subject are required.", true); return; }
+    if (editingTeacherId) {
+        const t = teachers.find(x => x.id === editingTeacherId); if (!t) return;
+        t.name = name; if (username) t.username = username; if (password) t.password = password; t.subject = subject; t.active = active;
+    } else {
+        if (!username) username = generateTeacherUsername(); if (!password) password = generatePassword();
+        if (teachers.some(t => t.username === username)) { setStatus("teacherStatus", "Username already exists.", true); return; }
+        teachers.push({ id: "T" + Date.now(), name, username, password, subject, active });
+    }
+    saveTeachers(); renderTeachers(); clearTeacherForm();
+}
+function renderTeachers() {
+    const tbody = document.querySelector("#teachersTable tbody"); if (!tbody) return; tbody.innerHTML = "";
+    teachers.forEach((t, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${idx + 1}</td><td>${t.username}</td><td><span id="tpw_${t.id}" style="letter-spacing:2px;">******</span><span class="eye-btn" onclick="toggleTeacherPassword('${t.id}', '${t.password}')">👁</span></td><td>${t.name}</td><td>${t.subject}</td><td>${t.active ? '<span class="badge active">Active</span>' : '<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editTeacher('${t.id}')">Edit</button><button type="button" class="danger" onclick="deleteTeacher('${t.id}')">Delete</button></td>`;
+        tbody.appendChild(tr);
+    });
+}
+function toggleTeacherPassword(id, realPw) { const el = document.getElementById("tpw_" + id); el.textContent = (el.textContent === "******") ? realPw : "******"; }
+function editTeacher(id) { const t = teachers.find(x => x.id === id); if (!t) return; editingTeacherId = id; document.getElementById("tchName").value = t.name; document.getElementById("tchUsername").value = t.username; document.getElementById("tchPassword").value = t.password; document.getElementById("tchSubject").value = t.subject; document.getElementById("tchActive").value = t.active ? "true" : "false"; }
+function deleteTeacher(id) { if (!confirm("Delete this teacher?")) return; teachers = teachers.filter(t => t.id !== id); saveTeachers(); renderTeachers(); }
+function clearTeacherForm() { editingTeacherId = null; ["tchName","tchUsername","tchPassword"].forEach(id => document.getElementById(id).value = ""); document.getElementById("tchActive").value = "true"; }
+
+function generateUsername() { let maxNum = 0; students.forEach(s => { const m = /STD(\d+)/.exec(s.username || ""); if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10)); }); return "STD" + String(maxNum + 1).padStart(3, "0"); }
+function generatePassword() { return String(Math.floor(100000 + Math.random() * 900000)); }
+function saveStudent() {
+    let first = document.getElementById("stuFirst").value.trim(), father = document.getElementById("stuFather").value.trim(), grand = document.getElementById("stuGrand").value.trim();
+    const gender = document.getElementById("stuGender").value, grade = document.getElementById("stuGrade").value, section = document.getElementById("stuSection").value.trim();
+    const phone = document.getElementById("stuPhone").value.trim(), active = document.getElementById("stuActive").value === "true", photoFile = document.getElementById("stuPhoto").files[0] || null;
+    const customPw = document.getElementById("stuPassword").value.trim();
+    if (!first || !father || !grand || !grade) { setStatus("studentStatus", "First, Father, Grand Father and Grade are required.", true); return; }
+    if (first !== first.toUpperCase() || father !== father.toUpperCase() || grand !== grand.toUpperCase()) { setStatus("studentStatus", "Use CAPITAL letters for names.", true); return; }
+    function doSave(photoId) {
+        if (editingStudentId) {
+            const s = students.find(x => x.id === editingStudentId); if (!s) return;
+            s.first = first; s.father = father; s.grand = grand; s.gender = gender; s.grade = grade; s.section = section; s.phone = phone; s.active = active;
+            if (customPw) s.password = customPw; if (photoId) s.photoId = photoId;
+            setStatus("studentStatus", "Student updated.", false);
+        } else {
+            const username = generateUsername(), password = customPw || generatePassword();
+            students.push({ id: "S" + Date.now(), username, password, first, father, grand, gender, grade, section, phone, active, photoId: photoId || null });
+            setStatus("studentStatus", "Student added. Username: " + username + " Password: " + password, false);
+        }
+        saveStudents(); renderStudents(); clearStudentForm();
+    }
+    if (photoFile) compressImage(photoFile, 300, 0.75, dataUrl => { const photoId = "P" + Date.now(); savePhotoToDB(photoId, dataUrl); doSave(photoId); });
+    else { let existingPhotoId = null; if (editingStudentId) { const s = students.find(x => x.id === editingStudentId); existingPhotoId = s && s.photoId ? s.photoId : null; } doSave(existingPhotoId); }
+}
+function saveStudents() { localStorage.setItem("wgss_students", JSON.stringify(students)); }
+function renderStudents() {
+    const tbody = document.querySelector("#studentsTable tbody"); tbody.innerHTML = "";
+    students.forEach((s, idx) => {
+        const tr = document.createElement("tr"), rowId = "stu_photo_" + s.id;
+        tr.innerHTML = `<td>${idx + 1}</td><td>${s.username}</td><td><span id="pw_${s.id}" style="letter-spacing:2px;">******</span><span class="eye-btn" onclick="togglePassword('${s.id}', '${s.password}')">👁</span></td><td><img id="${rowId}" src="default.png" onerror="this.style.display='none'" style="width:40px;height:40px;border-radius:50%;object-fit:cover;margin-right:5px;vertical-align:middle;">${s.first} ${s.father} ${s.grand || ""}</td><td>${s.grade}</td><td>${s.section}</td><td>${s.active ? '<span class="badge active">Active</span>' : '<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editStudent('${s.id}')">Edit</button><button type="button" class="danger" onclick="deleteStudent('${s.id}')">Delete</button></td>`;
+        tbody.appendChild(tr);
+        if (s.photoId) loadPhotoFromDB(s.photoId).then(dataUrl => { if (dataUrl) { const img = document.getElementById(rowId); if (img) { img.src = dataUrl; img.style.display = 'inline-block'; } } });
+    });
+}
+function togglePassword(id, realPw) { const el = document.getElementById("pw_" + id); el.textContent = (el.textContent === "******") ? realPw : "******"; }
+function editStudent(id) {
+    const s = students.find(x => x.id === id); if (!s) return; editingStudentId = id;
+    document.getElementById("stuFirst").value = s.first; document.getElementById("stuFather").value = s.father; document.getElementById("stuGrand").value = s.grand || "";
+    document.getElementById("stuGender").value = s.gender; document.getElementById("stuGrade").value = s.grade; document.getElementById("stuSection").value = s.section;
+    document.getElementById("stuPhone").value = s.phone; document.getElementById("stuPassword").value = s.password;
+    document.getElementById("stuActive").value = s.active ? "true" : "false"; document.getElementById("stuPhoto").value = "";
+}
+function deleteStudent(id) { if (!confirm("Delete this student?")) return; students = students.filter(s => s.id !== id); saveStudents(); renderStudents(); }
+function clearStudentForm() { editingStudentId = null; ["stuFirst","stuFather","stuGrand","stuGender","stuGrade","stuSection","stuPhone","stuPassword","stuPhoto"].forEach(id => document.getElementById(id).value = ""); document.getElementById("stuActive").value = "true"; }
+function importStudentsCSV(event) {
+    const file = event.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const lines = e.target.result.split("\n").map(l => l.trim()).filter(l => l); if (!lines.length) return; lines.shift();
+        lines.forEach(line => {
+            const cols = line.split(",").map(c => c.replace(/"/g, "").trim()); if (cols.length < 9) return;
+            const [username, password, first, father, grand, gender, grade, section, phone] = cols;
+            students.push({ id: "S" + Date.now() + Math.random(), username: username || generateUsername(), password: password || generatePassword(), first, father, grand, gender, grade, section, phone, active: true, photoId: null });
+        });
+        saveStudents(); renderStudents(); alert("Students imported successfully!");
+    };
+    reader.readAsText(file);
+}
+function downloadStudentListCSV() {
+    if (!students.length) { alert("No students to export."); return; }
+    let csv = "Username,Password,First,Father,Grand,Gender,Grade,Section,Phone,Active\n";
+    students.forEach(s => { csv += [s.username, s.password, s.first, s.father, s.grand, s.gender, s.grade, s.section, s.phone, s.active ? "Active" : "Inactive"].map(v => `"${(v || "").toString().replace(/"/g,'""')}"`).join(",") + "\n"; });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" })); a.download = "students.csv"; a.click();
+}
+
+document.addEventListener("DOMContentLoaded", function() {
+    const qTypeEl = document.getElementById("qType");
+    if (qTypeEl) qTypeEl.addEventListener("change", function() { document.getElementById("mcOptions").classList.toggle("hidden", this.value !== "MC"); });
+});
+function previewQuestionImage(event) { const f = event.target.files[0]; if (!f) return; compressImage(f, 650, 0.75, d => { currentQImageData = d; const img = document.getElementById("qImagePreview"); img.src = d; img.classList.remove("hidden"); document.getElementById("clearQImgBtn").classList.remove("hidden"); }); }
+function clearQuestionImage() { currentQImageData = null; document.getElementById("qImage").value = ""; document.getElementById("qImagePreview").src = ""; document.getElementById("qImagePreview").classList.add("hidden"); document.getElementById("clearQImgBtn").classList.add("hidden"); }
+function previewOptionImage(opt, event) { const f = event.target.files[0]; if (!f) return; compressImage(f, 400, 0.75, d => { currentOptImageData[opt] = d; const img = document.getElementById(`q${opt}ImgPreview`); img.src = d; img.classList.remove("hidden"); document.getElementById(`clearOpt${opt}ImgBtn`).classList.remove("hidden"); }); }
+function clearOptionImage(opt) { currentOptImageData[opt] = null; document.getElementById(`q${opt}Img`).value = ""; document.getElementById(`q${opt}ImgPreview`).src = ""; document.getElementById(`q${opt}ImgPreview`).classList.add("hidden"); document.getElementById(`clearOpt${opt}ImgBtn`).classList.add("hidden"); }
+function canTeacherAccessQuestion(q) { if (currentRole === "admin") return true; if (currentRole === "teacher" && currentTeacher) return q.addedBy === currentTeacher.username; return false; }
+function saveQuestions() { localStorage.setItem("wgss_questions", JSON.stringify(questions)); }
+function renderQuestions() {
+    const tbody = document.querySelector("#questionsTable tbody"); tbody.innerHTML = "";
+    questions.forEach((q, idx) => {
+        if (!canTeacherAccessQuestion(q)) return;
+        const tr = document.createElement("tr");
+        const imgBadge = (q.imageId || q.optAImgId || q.optBImgId || q.optCImgId || q.optDImgId) ? '<span class="badge active">Yes</span>' : 'No';
+        tr.innerHTML = `<td>${idx + 1}</td><td>${q.grade}</td><td>${q.subject}</td><td>${q.type}</td><td>${q.question}</td><td>${imgBadge}</td><td>${q.correct}</td><td>${q.addedBy || "Admin"}</td><td><button type="button" onclick="editQuestion(${idx})">Edit</button><button type="button" class="danger" onclick="deleteQuestion(${idx})">Delete</button></td>`;
+        tbody.appendChild(tr);
+    });
+}
+function saveQuestion() {
+    const grade = document.getElementById("qGrade").value, subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("qSubject").value;
+    const type = document.getElementById("qType").value, text = document.getElementById("qText").value.trim(), correct = document.getElementById("qCorrect").value;
+    if (editingQuestionId !== null && !canTeacherAccessQuestion(questions[editingQuestionId])) { setStatus("questionStatus", "You can only edit your own questions.", true); return; }
+    let A = "", B = "", C = "", D = "", optAImgId = null, optBImgId = null, optCImgId = null, optDImgId = null;
+    if (type === "MC") {
+        A = document.getElementById("qA").value.trim(); B = document.getElementById("qB").value.trim(); C = document.getElementById("qC").value.trim(); D = document.getElementById("qD").value.trim();
+        const existing = editingQuestionId !== null ? questions[editingQuestionId] : {};
+        if (currentOptImageData.A) { optAImgId = "QOPTA_" + Date.now(); savePhotoToDB(optAImgId, currentOptImageData.A); } else if (existing.optAImgId) optAImgId = existing.optAImgId;
+        if (currentOptImageData.B) { optBImgId = "QOPTB_" + Date.now(); savePhotoToDB(optBImgId, currentOptImageData.B); } else if (existing.optBImgId) optBImgId = existing.optBImgId;
+        if (currentOptImageData.C) { optCImgId = "QOPTC_" + Date.now(); savePhotoToDB(optCImgId, currentOptImageData.C); } else if (existing.optCImgId) optCImgId = existing.optCImgId;
+        if (currentOptImageData.D) { optDImgId = "QOPTD_" + Date.now(); savePhotoToDB(optDImgId, currentOptImageData.D); } else if (existing.optDImgId) optDImgId = existing.optDImgId;
+        if ((!A && !optAImgId) || (!B && !optBImgId) || (!C && !optCImgId) || (!D && !optDImgId)) { setStatus("questionStatus", "Each option A-D requires text or an image.", true); return; }
+    }
+    if (!grade || !subject || (!text && !currentQImageData) || !correct) { setStatus("questionStatus", "Grade, subject, question (or image) and correct answer are required.", true); return; }
+    let imageId = null;
+    if (currentQImageData) { imageId = "QIMG_" + Date.now(); savePhotoToDB(imageId, currentQImageData); } else if (editingQuestionId !== null && questions[editingQuestionId].imageId) imageId = questions[editingQuestionId].imageId;
+    const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
+    if (editingQuestionId !== null) {
+        const q = questions[editingQuestionId]; q.grade = grade; q.subject = subject; q.type = type; q.question = text; q.correct = correct;
+        q.A = A; q.B = B; q.C = C; q.D = D; q.imageId = imageId; q.optAImgId = optAImgId; q.optBImgId = optBImgId; q.optCImgId = optCImgId; q.optDImgId = optDImgId;
+    } else {
+        questions.push({ grade, subject, type, question:text, correct, A,B,C,D, imageId, optAImgId, optBImgId, optCImgId, optDImgId, addedBy });
+    }
+    saveQuestions(); renderQuestions(); clearQuestionForm();
+}
+function editQuestion(idx) {
+    const q = questions[idx]; if (!q || !canTeacherAccessQuestion(q)) { alert("You can only edit your own questions."); return; }
+    editingQuestionId = idx; document.getElementById("qGrade").value = q.grade; document.getElementById("qSubject").value = q.subject;
+    document.getElementById("qType").value = q.type; document.getElementById("qText").value = q.question; document.getElementById("qCorrect").value = q.correct;
+    ["A","B","C","D"].forEach(opt => clearOptionImage(opt));
+    if (q.type === "MC") {
+        document.getElementById("mcOptions").classList.remove("hidden");
+        document.getElementById("qA").value = q.A || ""; document.getElementById("qB").value = q.B || ""; document.getElementById("qC").value = q.C || ""; document.getElementById("qD").value = q.D || "";
+    } else { document.getElementById("mcOptions").classList.add("hidden"); }
+    clearQuestionImage();
+}
+function deleteQuestion(idx) { const q = questions[idx]; if (!q || !canTeacherAccessQuestion(q)) { alert("You can only delete your own questions."); return; } if (!confirm("Delete this question?")) return; questions.splice(idx, 1); saveQuestions(); renderQuestions(); }
+function clearQuestionForm() {
+    editingQuestionId = null; document.getElementById("qGrade").value = "";
+    if (subjects.length > 0) document.getElementById("qSubject").value = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : subjects[0];
+    document.getElementById("qType").value = "TF"; document.getElementById("qText").value = ""; ["qA","qB","qC","qD","qCorrect"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("mcOptions").classList.add("hidden"); clearQuestionImage(); ["A","B","C","D"].forEach(opt => clearOptionImage(opt));
+}
+function importQuestionsWord(event) {
+    const file = event.target.files[0]; if (!file || typeof mammoth === "undefined") return;
+    const reader = new FileReader();
+    reader.onload = e => mammoth.extractRawText({ arrayBuffer: e.target.result }).then(r => { document.getElementById("extractedTextBox").value = r.value; });
+    reader.readAsArrayBuffer(file);
+}
+function importQuestionsPDF(event) {
+    const file = event.target.files[0]; if (!file || typeof pdfjsLib === "undefined") return;
+    const reader = new FileReader();
+    reader.onload = async e => {
+        const pdf = await pdfjsLib.getDocument({ data: e.target.result }).promise; let fullText = "";
+        for (let i = 1; i <= pdf.numPages; i++) { const p = await pdf.getPage(i); const c = await p.getTextContent(); fullText += c.items.map(item => item.str).join(" ") + "\n"; }
+        document.getElementById("extractedTextBox").value = fullText;
+    };
+    reader.readAsArrayBuffer(file);
+}
+function importQuestionsImage(event) { const f = event.target.files[0]; if (f) runOCR(f); }
+function openCamera() { document.getElementById("cameraBox").classList.remove("hidden"); navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).then(s => { cameraStream = s; document.getElementById("cameraVideo").srcObject = s; }); }
+function captureFromCamera() { const v = document.getElementById("cameraVideo"), c = document.getElementById("cameraCanvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0); c.toBlob(b => { runOCR(b); closeCamera(); }, "image/png"); }
+function closeCamera() { document.getElementById("cameraBox").classList.add("hidden"); if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; } }
+function runOCR(src) { if (typeof Tesseract === "undefined") return; Tesseract.recognize(src, "eng").then(({ data: { text } }) => { document.getElementById("extractedTextBox").value = text; }); }
+function parseExtractedText() {
+    const grade = document.getElementById("qGrade").value, subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("qSubject").value;
+    if (!grade || !subject) { alert("Select Grade and Subject first."); return; }
+    const raw = document.getElementById("extractedTextBox").value.trim(); if (!raw) return;
+    const blocks = raw.split(/(?=(?:Q?\d+[\.\)]\s))/i).map(b => b.trim()).filter(b => b);
+    const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
+    blocks.forEach(block => {
+        const lines = block.split("\n").map(l => l.trim()).filter(l => l); if (!lines.length) return;
+        const qText = lines[0].replace(/^Q?\d+[\.\)]\s*/i, "").trim(); let A = "", B = "", C = "", D = "", correct = "";
+        lines.slice(1).forEach(line => {
+            if (/^A[\)\.]\s*/i.test(line)) A = line.replace(/^A[\)\.]\s*/i, "").trim();
+            else if (/^B[\)\.]\s*/i.test(line)) B = line.replace(/^B[\)\.]\s*/i, "").trim();
+            else if (/^C[\)\.]\s*/i.test(line)) C = line.replace(/^C[\)\.]\s*/i, "").trim();
+            else if (/^D[\)\.]\s*/i.test(line)) D = line.replace(/^D[\)\.]\s*/i, "").trim();
+            else if (/^(?:Answer|Ans|Correct)\s*[:\-]\s*/i.test(line)) { correct = line.replace(/^(?:Answer|Ans|Correct)\s*[:\-]\s*/i, "").trim().toUpperCase(); if (correct === "TRUE") correct = "T"; if (correct === "FALSE") correct = "F"; }
+        });
+        const type = (A && B) ? "MC" : "TF"; if (!correct) correct = (type === "TF") ? "T" : "A";
+        if (qText) questions.push({ grade, subject, type, question: qText, correct, A, B, C, D, imageId: null, addedBy });
+    });
+    saveQuestions(); renderQuestions(); document.getElementById("extractedTextBox").value = "";
+}
+function downloadQuestionsCSV() {
+    const mine = questions.filter(canTeacherAccessQuestion); if (!mine.length) return;
+    let csv = "Grade,Subject,Type,Question,Correct,A,B,C,D\n";
+    mine.forEach(q => { csv += [q.grade, q.subject, q.type, q.question, q.correct, q.A || "", q.B || "", q.C || "", q.D || ""].map(v => `"${(v || "").replace(/"/g, '""')}"`).join(",") + "\n"; });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "questions.csv"; a.click();
+}
+function importQuestionsCSV(event) {
+    const file = event.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const lines = e.target.result.split("\n").map(l => l.trim()).filter(l => l); if (!lines.length) return; lines.shift();
+        const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
+        lines.forEach(line => {
+            const cols = line.split(",").map(c => c.replace(/"/g, "").trim()); if (cols.length < 5) return;
+            let [grade, subject, type, question, correct, A, B, C, D] = cols;
+            if (currentRole === "teacher" && currentTeacher) subject = currentTeacher.subject;
+            questions.push({ grade, subject, type, question, correct, A: A || "", B: B || "", C: C || "", D: D || "", imageId: null, addedBy });
+        });
+        saveQuestions(); renderQuestions();
+    };
+    reader.readAsText(file);
+}
+
+function toggleScheduleFields() { document.getElementById("scheduleWindowFields").classList.toggle("hidden", document.getElementById("examScheduleMode").value !== "window"); }
+function setMasterExamEnabled(enabled) { if (currentRole !== "admin") return; examMasterEnabled = enabled; localStorage.setItem("wgss_exam_master_enabled", String(enabled)); saveExamSchedules(); renderExamSchedules(); }
+function canManageSchedule(sched) { if (currentRole === "admin") return true; if (currentRole === "teacher" && currentTeacher) return sched.subject === currentTeacher.subject || sched.createdBy === currentTeacher.username; return false; }
+function saveExamSchedule() {
+    const grade = document.getElementById("examGrade").value, section = document.getElementById("examSection").value.trim().toUpperCase() || "ALL";
+    const subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("examSubject").value;
+    const duration = parseInt(document.getElementById("examDuration").value || "0", 10), scheduleMode = document.getElementById("examScheduleMode").value;
+    const startAt = document.getElementById("examStartAt").value, endAt = document.getElementById("examEndAt").value, active = document.getElementById("examActive").value === "true";
+    if (!grade || !subject || !duration) { setStatus("examStatus", "Grade, subject and duration are required.", true); return; }
+    if (scheduleMode === "window" && startAt && endAt && new Date(endAt) <= new Date(startAt)) { setStatus("examStatus", "End date/time must be after start date/time.", true); return; }
+    const owner = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
+    if (editingScheduleId) {
+        const sc = examSchedules.find(x => x.id === editingScheduleId); if (!sc || !canManageSchedule(sc)) return;
+        sc.grade = grade; sc.section = section; sc.subject = subject; sc.duration = duration; sc.scheduleMode = scheduleMode; sc.startAt = startAt; sc.endAt = endAt; sc.active = active;
+    } else {
+        examSchedules.push({ id: "EX_" + Date.now(), grade, section, subject, duration, scheduleMode, startAt, endAt, active, createdBy: owner });
+    }
+    saveExamSchedules(); renderExamSchedules(); clearExamScheduleForm();
+}
+function editExamSchedule(id) {
+    const sc = examSchedules.find(x => x.id === id); if (!sc || !canManageSchedule(sc)) return; editingScheduleId = id;
+    document.getElementById("examGrade").value = sc.grade; document.getElementById("examSection").value = sc.section === "ALL" ? "" : sc.section;
+    document.getElementById("examSubject").value = sc.subject; document.getElementById("examDuration").value = sc.duration;
+    document.getElementById("examScheduleMode").value = sc.scheduleMode || "manual"; document.getElementById("examStartAt").value = sc.startAt || "";
+    document.getElementById("examEndAt").value = sc.endAt || ""; document.getElementById("examActive").value = sc.active ? "true" : "false"; toggleScheduleFields();
+}
+function toggleExamScheduleActive(id) { const sc = examSchedules.find(x => x.id === id); if (!sc || !canManageSchedule(sc)) return; sc.active = !sc.active; saveExamSchedules(); renderExamSchedules(); }
+function deleteExamSchedule(id) { const sc = examSchedules.find(x => x.id === id); if (!sc || !canManageSchedule(sc)) return; if (!confirm("Delete this exam session?")) return; examSchedules = examSchedules.filter(x => x.id !== id); saveExamSchedules(); renderExamSchedules(); }
+function clearExamScheduleForm() {
+    editingScheduleId = null; document.getElementById("examGrade").value = ""; document.getElementById("examSection").value = "";
+    if (currentRole === "teacher" && currentTeacher) document.getElementById("examSubject").value = currentTeacher.subject; else if (subjects.length > 0) document.getElementById("examSubject").value = subjects[0];
+    document.getElementById("examDuration").value = 40; document.getElementById("examScheduleMode").value = "manual"; document.getElementById("examStartAt").value = ""; document.getElementById("examEndAt").value = ""; document.getElementById("examActive").value = "true"; toggleScheduleFields();
+}
+function renderExamSchedules() {
+    const masterBox = document.getElementById("adminMasterExamBox"), teacherNotice = document.getElementById("teacherExamNoticeBox");
+    if (currentRole === "admin") {
+        masterBox.classList.remove("hidden"); teacherNotice.classList.add("hidden");
+        document.getElementById("masterExamStatusText").innerHTML = `Master Exam Control: ${examMasterEnabled ? '<span class="badge active">ENABLED</span>' : '<span class="badge inactive">PAUSED BY ADMIN</span>'}`;
+    } else {
+        masterBox.classList.add("hidden"); teacherNotice.classList.remove("hidden");
+        document.getElementById("teacherExamNoticeText").innerHTML = `Teacher Exam Control (${currentTeacher.subject}): Admin Master Status is ${examMasterEnabled ? '<b>ENABLED</b>' : '<b style="color:#b91c1c;">PAUSED</b>'}.`;
+    }
+    const tbody = document.querySelector("#examSchedulesTable tbody"), extraSel = document.getElementById("extraTimeTarget");
+    if (!tbody) return; tbody.innerHTML = ""; if (extraSel) extraSel.innerHTML = '<option value="ALL">All Active Exams</option>';
+    examSchedules.forEach((sc, idx) => {
+        if (currentRole === "teacher" && currentTeacher && sc.subject !== currentTeacher.subject && sc.createdBy !== currentTeacher.username) return;
+        const winText = (sc.scheduleMode === "window") ? `${sc.startAt ? sc.startAt.replace("T", " ") : "Any"} → ${sc.endAt ? sc.endAt.replace("T", " ") : "Any"}` : "Manual";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${idx + 1}</td><td>Grade ${sc.grade}</td><td>${sc.section || "ALL"}</td><td>${sc.subject}</td><td>${sc.duration} min</td><td style="font-size:11px;">${winText}</td><td>${getScheduleLiveBadge(sc)}</td><td>${sc.createdBy || "Admin"}</td><td><button type="button" onclick="toggleExamScheduleActive('${sc.id}')">${sc.active ? "Deactivate" : "Activate"}</button><button type="button" onclick="editExamSchedule('${sc.id}')">Edit</button><button type="button" class="danger" onclick="deleteExamSchedule('${sc.id}')">Delete</button></td>`;
+        tbody.appendChild(tr);
+        if (extraSel) { const opt = document.createElement("option"); opt.value = sc.id; opt.textContent = `Grade ${sc.grade} (${sc.section || "ALL"}) - ${sc.subject}`; extraSel.appendChild(opt); }
+    });
+}
+function applyExtraTime() {
+    const extra = parseInt(document.getElementById("extraTime").value || "0", 10), targetId = document.getElementById("extraTimeTarget").value || "ALL";
+    if (!extra || extra <= 0) { setStatus("extraTimeStatus", "Enter valid extra minutes.", true); return; }
+    localStorage.setItem("wgss_exam_extra_time", JSON.stringify({ minutes: extra, targetId, ts: Date.now() }));
+    setStatus("extraTimeStatus", `Added ${extra} extra minute(s).`, false);
+}
+
+function renderMarkSettings() { document.getElementById("tfMark").value = markSettings.tfMark; document.getElementById("mcMark").value = markSettings.mcMark; }
+function saveMarkSettings() {
+    const tf = parseFloat(document.getElementById("tfMark").value || "0"), mc = parseFloat(document.getElementById("mcMark").value || "0");
+    if (tf < 0 || mc < 0) { setStatus("markStatus", "Marks cannot be negative.", true); return; }
+    markSettings = { tfMark: tf, mcMark: mc }; localStorage.setItem("wgss_mark_settings", JSON.stringify(markSettings)); setStatus("markStatus", "Mark settings saved.", false);
+}
+
+function changeAdminPassword() {
+    const cur = document.getElementById("curAdminPw").value.trim(), nw = document.getElementById("newAdminPw").value.trim(), conf = document.getElementById("confirmAdminPw").value.trim();
+    if (cur !== getAdminPassword()) { setStatus("adminPwStatus", "Current admin password is incorrect.", true); return; }
+    if (!nw || nw.length < 4) { setStatus("adminPwStatus", "New password must be at least 4 characters.", true); return; }
+    if (nw !== conf) { setStatus("adminPwStatus", "Passwords do not match.", true); return; }
+    setAdminPassword(nw); ["curAdminPw","newAdminPw","confirmAdminPw"].forEach(id => document.getElementById(id).value = "");
+    setStatus("adminPwStatus", "Admin password updated successfully.", false);
+}
+function populatePwResetUsers() {
+    const type = document.getElementById("pwResetType").value, sel = document.getElementById("pwResetUser"); sel.innerHTML = "";
+    if (type === "teacher") teachers.forEach(t => { const o = document.createElement("option"); o.value = t.id; o.textContent = `${t.username} - ${t.name}`; sel.appendChild(o); });
+    else students.forEach(s => { const o = document.createElement("option"); o.value = s.id; o.textContent = `${s.username} - ${s.first} ${s.father}`; sel.appendChild(o); });
+}
+function applyQuickPasswordReset() {
+    const type = document.getElementById("pwResetType").value, userId = document.getElementById("pwResetUser").value, newPw = document.getElementById("pwResetNewValue").value.trim();
+    if (!userId || !newPw) { setStatus("quickPwStatus", "Select a user and enter a new password.", true); return; }
+    if (type === "teacher") { const t = teachers.find(x => x.id === userId); if (!t) return; t.password = newPw; saveTeachers(); renderTeachers(); }
+    else { const s = students.find(x => x.id === userId); if (!s) return; s.password = newPw; saveStudents(); renderStudents(); }
+    document.getElementById("pwResetNewValue").value = ""; setStatus("quickPwStatus", "Password updated.", false);
+}
+
+function loadResults() {
+    const results = JSON.parse(localStorage.getItem("wgss_results") || "[]"), tbody = document.querySelector("#resultsTable tbody"); tbody.innerHTML = "";
+    results.forEach((r, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td><button type="button" onclick="viewResult('${r.id}')">View</button><button type="button" onclick="downloadResult('${r.id}')">Download</button><button type="button" class="danger" onclick="deleteResult('${r.id}')">Delete</button></td>`;
+        tbody.appendChild(tr);
+    });
+}
+function viewResult(id) { const r = JSON.parse(localStorage.getItem("wgss_results") || "[]").find(x => x.id === id); if (!r) return; let text = `RESULT ID: ${r.id}\nName: ${r.name}\nScore: ${r.score}/${r.total} (${r.percent}%)\n\n`; r.questions.forEach((q, i) => { text += `Q${i+1}: ${q.question}\nCorrect: ${q.correct} | Student: ${r.answers[i]}\n\n`; }); document.getElementById("resultBox").textContent = text; }
+function downloadResult(id) { const r = JSON.parse(localStorage.getItem("wgss_results") || "[]").find(x => x.id === id); if (!r) return; let text = `Name: ${r.name}\nScore: ${r.score}/${r.total}\n`; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = `${r.username}_${r.subject}_result.txt`; a.click(); }
+function deleteResult(id) { if (!confirm("Delete this result?")) return; localStorage.setItem("wgss_results", JSON.stringify(JSON.parse(localStorage.getItem("wgss_results") || "[]").filter(r => r.id !== id))); loadResults(); }
+function downloadAllResults() { const results = JSON.parse(localStorage.getItem("wgss_results") || "[]"); if (!results.length) return; let text = "WGSS RESULTS\n\n"; results.forEach(r => { text += `${r.username} - ${r.name} - ${r.subject}: ${r.score}/${r.total} (${r.percent}%)\n`; }); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = "ALL_RESULTS.txt"; a.click(); }
+
+function exportSystemData() {
+    const data = { adminPassword: getAdminPassword(), students, teachers, subjects, questions, markSettings, examSchedules, examMasterEnabled, reentryMode, results: JSON.parse(localStorage.getItem("wgss_results") || "[]") };
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type:"application/json" })); a.download = "wgss_system_data.json"; a.click();
+}
+function importSystemData(event) {
+    const file = event.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const data = JSON.parse(e.target.result);
+            if (data.adminPassword) setAdminPassword(data.adminPassword);
+            if (data.students) localStorage.setItem("wgss_students", JSON.stringify(data.students));
+            if (data.teachers) localStorage.setItem("wgss_teachers", JSON.stringify(data.teachers));
+            if (data.subjects) localStorage.setItem("wgss_subjects", JSON.stringify(data.subjects));
+            if (data.questions) localStorage.setItem("wgss_questions", JSON.stringify(data.questions));
+            if (data.markSettings) localStorage.setItem("wgss_mark_settings", JSON.stringify(data.markSettings));
+            if (data.examSchedules) localStorage.setItem("wgss_exam_schedules", JSON.stringify(data.examSchedules));
+            if (typeof data.examMasterEnabled === "boolean") localStorage.setItem("wgss_exam_master_enabled", String(data.examMasterEnabled));
+            if (data.reentryMode) localStorage.setItem("wgss_reentry_mode", data.reentryMode);
+            if (data.results) localStorage.setItem("wgss_results", JSON.stringify(data.results));
+            alert("System data imported."); loadSubjects(); initSubjectDropdowns(); loadAll();
+        } catch (err) { alert("Invalid JSON file."); }
+    };
+    reader.readAsText(file);
+}
+function resetAll() {
+    if (!confirm("Are you sure you want to reset ALL data?")) return;
+    ["wgss_students","wgss_teachers","wgss_subjects","wgss_questions","wgss_mark_settings","wgss_exam_settings","wgss_exam_schedules","wgss_exam_master_enabled","wgss_reentry_mode","wgss_reentry_permissions","wgss_reentry_requests","wgss_results","wgss_exam_state","wgss_exam_extra_time","wgss_exam_start_time","wgss_admin_password"].forEach(k => localStorage.removeItem(k));
+    deleteAllPhotosFromDB().then(() => { alert("All data cleared."); location.reload(); });
+}
+function setStatus(id, msg, isError) { const el = document.getElementById(id); if (!el) return; el.style.color = isError ? "red" : "green"; el.textContent = msg || ""; }
+</script>
+</body>
+</html>
