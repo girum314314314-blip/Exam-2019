@@ -18,6 +18,7 @@ input[type="text"], input[type="password"], select { width:100%; padding:7px; bo
 button { background:#1a3d8f; color:#fff; border:none; padding:7px 14px; border-radius:4px; cursor:pointer; font-size:13px; margin:3px 2px; }
 button.danger { background:#b91c1c; }
 button.secondary { background:#4b5563; }
+button.success { background:#16a34a; }
 .hidden { display:none !important; }
 .question-block { margin-bottom:15px; padding:10px; border-radius:6px; border:1px solid #ddd; background:#f9fafb; }
 .question-title { font-weight:bold; margin-bottom:5px; }
@@ -54,7 +55,7 @@ button.secondary { background:#4b5563; }
 
 <div id="loginSection" class="container">
     <h2>Student Login</h2>
-    <div class="field"><label>Username</label><input type="text" id="loginUser" onkeydown="if(event.key==='Enter') studentLogin()"></div>
+    <div class="field"><label>Username</label><input type="text" id="loginUser" placeholder="e.g. wk/10A/19/2019" onkeydown="if(event.key==='Enter') studentLogin()"></div>
     <div class="field">
         <label>Password</label>
         <div style="display:flex;align-items:center;">
@@ -67,13 +68,72 @@ button.secondary { background:#4b5563; }
         <select id="availableExamSelect"></select>
     </div>
     <button type="button" onclick="studentLogin()">Login / Continue Exam</button>
+    <button type="button" class="secondary" onclick="openStudentWorksheetsLogin()">Practice Released Worksheets</button>
     <div id="reentryRequestBox" class="hidden" style="margin-top:10px; padding:10px; background:#fffbeb; border:1px solid #fcd34d; border-radius:6px;">
         <div id="reentryStatusText" style="font-size:12px; color:#92400e; margin-bottom:6px;"></div>
         <button type="button" onclick="requestAdminContinuePermission()">Request Continue Permission from Admin</button>
     </div>
+    <div style="margin-top:14px; padding-top:10px; border-top:1px solid #e5e7eb; font-size:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+            <span id="examCloudStatus" style="color:#4b5563;">Cloud Sync: Local Only</span>
+            <div>
+                <input type="file" id="loadEncryptedPkgFile" accept=".wgss" style="display:none;" onchange="importEncryptedWgssFromFile(event)">
+                <button type="button" class="secondary" style="padding:4px 8px; font-size:11px;" onclick="document.getElementById('loadEncryptedPkgFile').click()">Load Encrypted Exam (.wgss)</button>
+                <button type="button" class="secondary" style="padding:4px 8px; font-size:11px;" onclick="pullExamDataFromCloud(true)">Sync Exams</button>
+                <button type="button" class="secondary" style="padding:4px 8px; font-size:11px;" onclick="toggleCloudUrlBox()">Cloud URL</button>
+            </div>
+        </div>
+        <div id="encryptedPkgLoadStatus" style="color:#1a3d8f; margin-top:4px; font-size:11px;"></div>
+        <div id="examCloudUrlBox" class="hidden" style="margin-top:8px;">
+            <input type="text" id="examCloudUrlInput" placeholder="Paste Google Apps Script Web App URL..." style="margin-bottom:4px;">
+            <button type="button" class="success" style="padding:4px 10px; font-size:11px;" onclick="saveExamCloudUrl()">Save & Sync</button>
+        </div>
+    </div>
     <p id="loginError"></p>
+    <div style="margin-top:10px; text-align:right; font-size:11px;">
+        <a href="admin.html" style="color:#1a3d8f; text-decoration:none;">Admin / Teacher Portal →</a>
+    </div>
 </div>
 
+<!-- WORKSHEETS HUB (ONE QUESTION AT A TIME + SOLUTION) -->
+<div id="worksheetHubSection" class="container hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div>
+            <h2 style="margin:0;">Teacher-Released Worksheets</h2>
+            <div id="wsStudentMeta" style="font-size:13px; color:#374151; margin-top:4px;"></div>
+        </div>
+        <div>
+            <button type="button" class="secondary" onclick="backToStudentPortal()">Back to Portal</button>
+        </div>
+    </div>
+
+    <div id="wsListView">
+        <div id="wsCardsContainer"></div>
+    </div>
+
+    <div id="wsWorkspaceView" class="hidden">
+        <button type="button" class="secondary" onclick="closeWorksheetWorkspace()">← All Released Worksheets</button>
+        <h3 id="wsActiveTitle" style="margin:10px 0 4px 0; color:#1a3d8f;"></h3>
+        <div id="wsActiveMeta" style="font-size:12px; color:#4b5563; margin-bottom:10px;"></div>
+        <div id="wsActiveInstructions" style="background:#f3f4f6; padding:8px 12px; border-radius:6px; font-size:13px; margin-bottom:12px;"></div>
+        <form id="wsAnswerForm" onsubmit="submitWorksheetAnswers(event)">
+            <div id="wsQuestionsRender"></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+                <button type="button" id="wsPrevBtn" class="secondary" onclick="prevWsQuestion()">Previous</button>
+                <span id="wsProgressLabel" style="font-size:13px; color:#374151; font-weight:bold;"></span>
+                <button type="button" id="wsNextBtn" class="secondary" onclick="nextWsQuestion()">Next</button>
+            </div>
+            <div style="margin-top:14px; text-align:center;">
+                <button type="button" class="success" onclick="checkCurrentWsQuestion()">Check This Question & Solution</button>
+                <button type="submit">Submit Entire Worksheet</button>
+            </div>
+        </form>
+        <div id="wsSingleSolutionBox" class="hidden" style="margin-top:14px; padding:12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px;"></div>
+        <div id="wsSolutionsReviewBox" class="hidden" style="margin-top:16px; padding:14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px;"></div>
+    </div>
+</div>
+
+<!-- EXAM SECTION -->
 <div id="examSection" class="container hidden">
     <div id="lockBanner">
         <b>Exam Mode Active:</b> Full-screen exam mode is active. You can minimize or maximize full screen using the header button, and your answers, flags, and remaining time are saved automatically.
@@ -108,7 +168,7 @@ function handleEmergencySave(reason) {
     }
 }
 window.addEventListener("beforeunload", function () { handleEmergencySave("Page Exit / Refresh / Power Off"); });
-window.addEventListener("pagehide", function () { handleEmergencySave("Page Exit / Power Off"); });
+window.addEventListener("pagehide", function () { handleEmergencySave("Page Exit / Refresh / Power Off"); });
 document.addEventListener("contextmenu", e => e.preventDefault());
 document.addEventListener("copy", e => { if (examActiveLock) e.preventDefault(); });
 document.addEventListener("cut", e => { if (examActiveLock) e.preventDefault(); });
@@ -162,6 +222,291 @@ let students = [], questions = [], markSettings = { tfMark:1, mcMark:1 }, examSc
 let currentStudent = null, activeSchedule = null, examQuestions = [], timerSeconds = 0, timerInterval = null, currentIndex = 0, studentAnswers = [], flagged = [], savedState = null;
 
 function toggleLoginPassword() { const p = document.getElementById("loginPass"); p.type = (p.type === "password") ? "text" : "password"; }
+const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbw4DpvmHKCyugmbF22Ai8bqHgUY1XuuJs-xnKptyMe6A1tdlPeuTNjANB--LWQ3FYwXXg/exec";
+function getExamCloudUrl() {
+    const stored = (localStorage.getItem("wgss_gmail_sync_url") || "").trim();
+    if (stored) return stored;
+    localStorage.setItem("wgss_gmail_sync_url", DEFAULT_GMAIL_SYNC_URL);
+    return DEFAULT_GMAIL_SYNC_URL;
+}
+function toggleCloudUrlBox() {
+    const box = document.getElementById("examCloudUrlBox");
+    box.classList.toggle("hidden");
+    const inp = document.getElementById("examCloudUrlInput");
+    if (inp) inp.value = getExamCloudUrl();
+}
+function saveExamCloudUrl() {
+    const url = (document.getElementById("examCloudUrlInput").value || "").trim();
+    localStorage.setItem("wgss_gmail_sync_url", url);
+    document.getElementById("examCloudUrlBox").classList.add("hidden");
+    pullExamDataFromCloud(true);
+}
+function restoreStudentPhotosToDB(photoMap) {
+    if (!photoMap || typeof photoMap !== "object") return Promise.resolve();
+    const entries = Object.entries(photoMap);
+    if (!entries.length) return Promise.resolve();
+    return new Promise((resolve) => {
+        const request = indexedDB.open("wgss_exam_db", 1);
+        request.onupgradeneeded = e => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains("student_photos")) db.createObjectStore("student_photos", { keyPath: "id" });
+        };
+        request.onsuccess = e => {
+            const db = e.target.result;
+            const tx = db.transaction("student_photos", "readwrite");
+            const store = tx.objectStore("student_photos");
+            entries.forEach(([id, data]) => { if (id && data) store.put({ id, data }); });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        };
+        request.onerror = () => resolve();
+    });
+}
+function pullExamDataFromCloud(manual) {
+    const url = getExamCloudUrl();
+    const st = document.getElementById("examCloudStatus");
+    if (!url) {
+        if (st) st.textContent = "Cloud Sync: Local Only";
+        return Promise.resolve(false);
+    }
+    if (st) st.textContent = "Cloud Sync: Syncing...";
+    return fetch(url + (url.includes("?") ? "&" : "?") + "action=load")
+        .then(r => r.json())
+        .then(async d => {
+            if (!d || !d.ok || !d.payload) {
+                if (st && manual) st.textContent = "Cloud Sync: No cloud data found";
+                return false;
+            }
+            const data = d.payload;
+            if (data.students) localStorage.setItem("wgss_students", JSON.stringify(data.students));
+            if (data.questions) localStorage.setItem("wgss_questions", JSON.stringify(data.questions));
+            if (data.worksheets) localStorage.setItem("wgss_worksheets", JSON.stringify(data.worksheets));
+            if (data.markSettings) localStorage.setItem("wgss_mark_settings", JSON.stringify(data.markSettings));
+            if (data.examSchedules) localStorage.setItem("wgss_exam_schedules", JSON.stringify(data.examSchedules));
+            if (typeof data.examMasterEnabled === "boolean") localStorage.setItem("wgss_exam_master_enabled", String(data.examMasterEnabled));
+            if (data.reentryMode) localStorage.setItem("wgss_reentry_mode", data.reentryMode);
+            if (data.reentryPermissions) {
+                const mergedPerms = Object.assign({}, JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}"), data.reentryPermissions);
+                localStorage.setItem("wgss_reentry_permissions", JSON.stringify(mergedPerms));
+            }
+            if (data.reentryRequests) {
+                const mergedReqs = mergeById(data.reentryRequests, JSON.parse(localStorage.getItem("wgss_reentry_requests") || "[]"));
+                localStorage.setItem("wgss_reentry_requests", JSON.stringify(mergedReqs));
+            }
+            if (data.extraTime) localStorage.setItem("wgss_exam_extra_time", JSON.stringify(data.extraTime));
+            if (data.results) {
+                const mergedResults = mergeById(data.results, JSON.parse(localStorage.getItem("wgss_results") || "[]"));
+                localStorage.setItem("wgss_results", JSON.stringify(mergedResults));
+            }
+            if (data.worksheetSubmissions) {
+                const mergedSubs = mergeById(data.worksheetSubmissions, JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]"));
+                localStorage.setItem("wgss_worksheet_submissions", JSON.stringify(mergedSubs));
+            }
+            await restoreStudentPhotosToDB(data.photos || {});
+            if (st) st.textContent = "Cloud Sync: Connected (" + new Date().toLocaleTimeString() + ")";
+            return true;
+        })
+        .catch(() => {
+            if (st) st.textContent = "Cloud Sync: Offline (using local)";
+            return false;
+        });
+}
+function pushStudentUpdateToCloud() {
+    const url = getExamCloudUrl();
+    if (!url) return;
+    fetch(url + (url.includes("?") ? "&" : "?") + "action=load")
+        .then(r => r.json())
+        .then(d => {
+            const base = (d && d.ok && d.payload) ? d.payload : {};
+            const localResults = JSON.parse(localStorage.getItem("wgss_results") || "[]");
+            const localSubs = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]");
+            const localReqs = JSON.parse(localStorage.getItem("wgss_reentry_requests") || "[]");
+            const localPerms = JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}");
+            base.results = mergeById(base.results || [], localResults);
+            base.worksheetSubmissions = mergeById(base.worksheetSubmissions || [], localSubs);
+            base.reentryRequests = mergeById(base.reentryRequests || [], localReqs);
+            base.reentryPermissions = Object.assign({}, base.reentryPermissions || {}, localPerms);
+            base.updatedAt = Date.now();
+            return fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "save", payload: base })
+            });
+        }).catch(() => {});
+}
+function mergeById(arrA, arrB) {
+    const map = new Map();
+    (arrA || []).forEach(x => { if (x && x.id) map.set(x.id, x); });
+    (arrB || []).forEach(x => {
+        if (!x || !x.id) return;
+        const prev = map.get(x.id);
+        if (!prev || (x.updatedAt || 0) >= (prev.updatedAt || 0)) map.set(x.id, x);
+    });
+    return Array.from(map.values());
+}
+const WGSS_INTERNAL_SECRET = "WGSS_2019_WOLKITE_SECURE_EXAM_PORTAL_KEY_#948271";
+
+async function deriveWgssAesKey(saltBytes) {
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+        "raw", enc.encode(WGSS_INTERNAL_SECRET), { name: "PBKDF2" }, false, ["deriveKey"]
+    );
+    return crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: saltBytes, iterations: 120000, hash: "SHA-256" },
+        keyMaterial,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+    );
+}
+
+async function decryptWgssPackageText(encryptedText) {
+    const clean = String(encryptedText || "").trim();
+    if (!clean.startsWith("WGSS_SECURE_PKG_V1::")) {
+        throw new Error("Invalid or tampered encrypted exam file.");
+    }
+    const b64 = clean.slice("WGSS_SECURE_PKG_V1::".length);
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    if (bytes.length < 29) throw new Error("Corrupted encrypted file.");
+    const salt = bytes.slice(0, 16);
+    const iv = bytes.slice(16, 28);
+    const ciphertext = bytes.slice(28);
+    const key = await deriveWgssAesKey(salt);
+    const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+    const dec = new TextDecoder();
+    return JSON.parse(dec.decode(plainBuf));
+}
+
+async function applyDecryptedPackageToExamLocal(pkg) {
+    if (!pkg || (pkg.format !== "WGSS_ENCRYPTED_EXAM_PACKAGE" && pkg.format !== "WGSS_STAFF_LOGIN_PACKAGE")) {
+        throw new Error("Unrecognized exam package format.");
+    }
+    if (pkg.syncUrl && !localStorage.getItem("wgss_gmail_sync_url")) {
+        localStorage.setItem("wgss_gmail_sync_url", pkg.syncUrl);
+    }
+    if (pkg.adminEmail) localStorage.setItem("wgss_admin_email", pkg.adminEmail);
+    if (pkg.teachers) localStorage.setItem("wgss_teachers", JSON.stringify(pkg.teachers));
+    if (pkg.students) localStorage.setItem("wgss_students", JSON.stringify(pkg.students));
+    if (pkg.questions) localStorage.setItem("wgss_questions", JSON.stringify(pkg.questions));
+    if (pkg.worksheets) localStorage.setItem("wgss_worksheets", JSON.stringify(pkg.worksheets));
+    if (pkg.markSettings) localStorage.setItem("wgss_mark_settings", JSON.stringify(pkg.markSettings));
+    if (pkg.examSchedules) localStorage.setItem("wgss_exam_schedules", JSON.stringify(pkg.examSchedules));
+    if (typeof pkg.examMasterEnabled === "boolean") localStorage.setItem("wgss_exam_master_enabled", String(pkg.examMasterEnabled));
+    if (pkg.reentryMode) localStorage.setItem("wgss_reentry_mode", pkg.reentryMode);
+    await restoreStudentPhotosToDB(pkg.photos || {});
+}
+
+async function importEncryptedWgssFromFile(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    const st = document.getElementById("encryptedPkgLoadStatus");
+    if (st) st.textContent = "Decrypting secure exam package...";
+    try {
+        const text = await file.text();
+        const pkg = await decryptWgssPackageText(text);
+        await applyDecryptedPackageToExamLocal(pkg);
+        if (st) st.textContent = `Loaded secure package (${file.name}) successfully! You can now log in.`;
+    } catch (err) {
+        if (st) {
+            st.style.color = "#b91c1c";
+            st.textContent = "Failed to load package: " + err.message;
+        }
+    }
+}
+
+async function fetchAndLoadRemoteWgssPackage(pkgUrl) {
+    const st = document.getElementById("encryptedPkgLoadStatus");
+    if (st) st.textContent = "Loading secure exam package from GitHub...";
+    try {
+        const resp = await fetch(pkgUrl + (pkgUrl.includes("?") ? "&" : "?") + "t=" + Date.now());
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const text = await resp.text();
+        const pkg = await decryptWgssPackageText(text);
+        await applyDecryptedPackageToExamLocal(pkg);
+        if (st) st.textContent = "Secure exam package loaded from GitHub! Ready for student login.";
+        return true;
+    } catch (err) {
+        if (st) {
+            st.style.color = "#b91c1c";
+            st.textContent = "Could not load remote .wgss package: " + err.message;
+        }
+        return false;
+    }
+}
+
+function getTeacherAndAdminEmailsForSubject(subject) {
+    const teachersList = JSON.parse(localStorage.getItem("wgss_teachers") || "[]");
+    const adminEmail = localStorage.getItem("wgss_admin_email") || localStorage.getItem("wgss_gmail_email") || "girum314314314@gmail.com";
+    const matchingTeachers = teachersList.filter(t => t && t.subject === subject && t.email && t.email.includes("@"));
+    const primaryTeacherEmail = matchingTeachers.length ? matchingTeachers[0].email.trim() : adminEmail;
+    return { to: primaryTeacherEmail, cc: (primaryTeacherEmail !== adminEmail) ? adminEmail : "" };
+}
+
+async function sendSubmissionResultToEmail(typeLabel, recordObj, reportText, fileName) {
+    const url = getExamCloudUrl();
+    const recipients = getTeacherAndAdminEmailsForSubject(recordObj.subject);
+    if (!url) return false;
+    try {
+        const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+                action: "sendResultEmail",
+                to: recipients.to,
+                cc: recipients.cc,
+                subject: `WGSS ${typeLabel} Result: ${recordObj.name} (${recordObj.username}) - ${recordObj.subject}`,
+                body: `Wolkite Secondary School Online Portal
+
+` +
+                      `Type: ${typeLabel}
+` +
+                      `Student: ${recordObj.name} (${recordObj.username})
+` +
+                      `Grade / Section: Grade ${recordObj.grade} ${recordObj.section || ""}
+` +
+                      `Subject: ${recordObj.subject}
+` +
+                      `Score: ${recordObj.score} / ${recordObj.total} (${recordObj.percent}%)
+` +
+                      `Submitted At: ${new Date().toLocaleString()}
+
+` +
+                      `Detailed result report is attached (${fileName}).`,
+                reportFileName: fileName,
+                reportContent: reportText
+            })
+        });
+        const data = await resp.json();
+        return Boolean(data && data.ok);
+    } catch (_) {
+        return false;
+    }
+}
+
+(function initExamCloudParam() {
+    const params = new URLSearchParams(window.location.search);
+    const syncParam = params.get("sync");
+    const pkgParam = params.get("pkg");
+    if (syncParam) localStorage.setItem("wgss_gmail_sync_url", syncParam.trim());
+    window.addEventListener("DOMContentLoaded", async () => {
+        if (pkgParam) {
+            await fetchAndLoadRemoteWgssPackage(pkgParam.trim());
+        }
+        await pullExamDataFromCloud(false);
+    });
+})();
+setInterval(() => {
+    if (getExamCloudUrl()) {
+        pullExamDataFromCloud(false).then(() => {
+            if (!document.getElementById("worksheetHubSection").classList.contains("hidden") && wsCurrentStudent && !wsSelectedWorksheet) {
+                renderStudentWorksheetList();
+            }
+        });
+    }
+}, 20000);
+
 function loadData() {
     students = JSON.parse(localStorage.getItem("wgss_students") || "[]");
     questions = JSON.parse(localStorage.getItem("wgss_questions") || "[]");
@@ -200,9 +545,9 @@ function computeRemainingSecondsFromSaved(saved, fallbackDurationSeconds) {
     return (typeof saved.time === "number" && saved.time > 0) ? saved.time : fallbackDurationSeconds;
 }
 function getReentryPermissions() { return JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}"); }
-function saveReentryPermissions(obj) { localStorage.setItem("wgss_reentry_permissions", JSON.stringify(obj)); }
+function saveReentryPermissions(obj) { localStorage.setItem("wgss_reentry_permissions", JSON.stringify(obj)); pushStudentUpdateToCloud(); }
 function getReentryRequests() { return JSON.parse(localStorage.getItem("wgss_reentry_requests") || "[]"); }
-function saveReentryRequests(arr) { localStorage.setItem("wgss_reentry_requests", JSON.stringify(arr)); }
+function saveReentryRequests(arr) { localStorage.setItem("wgss_reentry_requests", JSON.stringify(arr)); pushStudentUpdateToCloud(); }
 function permKey(username, scheduleId) { return `${username}__${scheduleId}`; }
 
 function hasAdminContinuePermission(username, sched) {
@@ -227,17 +572,12 @@ function recordInterruptionRequest(reason) {
     const existingIdx = reqs.findIndex(r => r.username === currentStudent.username && r.scheduleId === activeSchedule.id && r.status === "pending");
     const entry = {
         id: existingIdx >= 0 ? reqs[existingIdx].id : ("REQ_" + Date.now()),
-        username: currentStudent.username,
-        scheduleId: activeSchedule.id,
-        subject: activeSchedule.subject,
-        reason: reason || "Interrupted",
-        savedTime: timerSeconds,
+        username: currentStudent.username, scheduleId: activeSchedule.id, subject: activeSchedule.subject,
+        reason: reason || "Interrupted", savedTime: timerSeconds,
         status: existingIdx >= 0 ? reqs[existingIdx].status : "pending",
-        createdAt: existingIdx >= 0 ? reqs[existingIdx].createdAt : Date.now(),
-        updatedAt: Date.now()
+        createdAt: existingIdx >= 0 ? reqs[existingIdx].createdAt : Date.now(), updatedAt: Date.now()
     };
-    if (existingIdx >= 0) reqs[existingIdx] = entry;
-    else reqs.push(entry);
+    if (existingIdx >= 0) reqs[existingIdx] = entry; else reqs.push(entry);
     saveReentryRequests(reqs);
 }
 function requestAdminContinuePermission() {
@@ -248,24 +588,23 @@ function requestAdminContinuePermission() {
     const idx = reqs.findIndex(r => r.username === stu.username && r.scheduleId === sched.id && r.status === "pending");
     const entry = {
         id: idx >= 0 ? reqs[idx].id : ("REQ_" + Date.now()),
-        username: stu.username,
-        scheduleId: sched.id,
-        subject: sched.subject,
-        reason: "Requested Continue After Exit / Power Off",
-        savedTime: rem,
-        status: "pending",
-        createdAt: idx >= 0 ? reqs[idx].createdAt : Date.now(),
-        updatedAt: Date.now()
+        username: stu.username, scheduleId: sched.id, subject: sched.subject,
+        reason: "Requested Continue After Exit / Power Off", savedTime: rem, status: "pending",
+        createdAt: idx >= 0 ? reqs[idx].createdAt : Date.now(), updatedAt: Date.now()
     };
-    if (idx >= 0) reqs[idx] = entry;
-    else reqs.push(entry);
+    if (idx >= 0) reqs[idx] = entry; else reqs.push(entry);
     saveReentryRequests(reqs);
     document.getElementById("reentryStatusText").textContent = "Continue request sent to Admin. Ask Admin to approve your re-entry, then click Login / Continue Exam.";
 }
 
-function studentLogin() {
+async function studentLogin() {
+    const err = document.getElementById("loginError");
+    err.style.color = "#1a3d8f";
+    err.textContent = "Syncing latest exams & permissions...";
+    await pullExamDataFromCloud(false);
     loadData();
-    const u = document.getElementById("loginUser").value.trim(), p = document.getElementById("loginPass").value.trim(), err = document.getElementById("loginError");
+    const u = document.getElementById("loginUser").value.trim(), p = document.getElementById("loginPass").value.trim();
+    err.style.color = "red";
     err.textContent = "";
     document.getElementById("reentryRequestBox").classList.add("hidden");
     if (!u || !p) { err.textContent = "Enter username and password."; return; }
@@ -346,7 +685,7 @@ function startExam() {
     document.getElementById("profileInfo").innerHTML =
         "<b>" + currentStudent.first + " " + currentStudent.father + " " + (currentStudent.grand || "") + "</b><br>" +
         "Username: " + currentStudent.username + " | Subject: <b>" + activeSchedule.subject + "</b><br>" +
-        "Grade: " + currentStudent.grade + " | Section: " + (currentStudent.section || "");
+        "Grade: " + currentStudent.grade + " | Section: " + (currentStudent.section || "") + " | Group: <b>" + (currentStudent.group || "ALL") + "</b>";
     document.getElementById("profileBox").classList.remove("hidden");
     const resumeBanner = document.getElementById("resumeBanner");
     buildExamQuestions();
@@ -366,16 +705,6 @@ function startExam() {
             resumeBanner.textContent = `Resumed saved exam session ${reasonText}. Remaining time: ${Math.floor(timerSeconds / 60)}m ${timerSeconds % 60}s.`;
             resumeBanner.classList.remove("hidden");
             savedState = null;
-            const extraRawInit = localStorage.getItem("wgss_exam_extra_time");
-            if (extraRawInit) {
-                try {
-                    const exInit = JSON.parse(extraRawInit);
-                    const appliedKeyInit = `wgss_extra_applied_${currentStudent.username}_${activeSchedule.id}`;
-                    if (exInit && exInit.ts && Number(localStorage.getItem(appliedKeyInit) || "0") >= Number(exInit.ts)) {
-                        lastAppliedExtraTs = Math.max(lastAppliedExtraTs, Number(exInit.ts));
-                    }
-                } catch (_) {}
-            }
             saveExamState("resumed");
         } else {
             resumeBanner.classList.add("hidden");
@@ -386,9 +715,7 @@ function startExam() {
             saveExamState("started");
         }
         startTimer(); renderQuestionPage(); renderFlagButtons(); updateSubmitState();
-        if (timerSeconds <= 0) {
-            autoSubmitOnTimeUp();
-        }
+        if (timerSeconds <= 0) autoSubmitOnTimeUp();
     }
 }
 
@@ -411,10 +738,16 @@ function buildExamQuestions() {
         examQuestions = savedState.questions;
         return;
     }
-    const all = questions.filter(q => String(q.grade) === String(activeSchedule.grade) && q.subject === activeSchedule.subject);
+    const stuGroup = (currentStudent && currentStudent.group) ? currentStudent.group : "ALL";
+    const all = questions.filter(q => {
+        if (String(q.grade) !== String(activeSchedule.grade) || q.subject !== activeSchedule.subject) return false;
+        const qGrp = q.group || "ALL";
+        if (stuGroup === "ALL") return qGrp === "ALL";
+        return qGrp === "ALL" || qGrp === stuGroup;
+    });
     if (all.length === 0) {
         examQuestions = [];
-        document.getElementById("questionsContainer").innerHTML = "<p style='color:red;'>No questions found for this exam. Contact your teacher.</p>";
+        document.getElementById("questionsContainer").innerHTML = "<p style='color:red;'>No questions found for your group/exam. Contact your teacher.</p>";
         document.getElementById("examForm").querySelector("button[type='submit']").disabled = true;
         return;
     }
@@ -423,16 +756,9 @@ function buildExamQuestions() {
 function saveExamState(reason) {
     if (!currentStudent || !activeSchedule || !examQuestions.length) return;
     localStorage.setItem(getStateStorageKey(currentStudent.username, activeSchedule), JSON.stringify({
-        username: currentStudent.username,
-        scheduleId: activeSchedule.id,
-        subject: activeSchedule.subject,
-        time: timerSeconds,
-        answers: studentAnswers,
-        index: currentIndex,
-        flagged,
-        questions: examQuestions,
-        lastSavedAt: Date.now(),
-        reason: reason || "autosave"
+        username: currentStudent.username, scheduleId: activeSchedule.id, subject: activeSchedule.subject,
+        time: timerSeconds, answers: studentAnswers, index: currentIndex, flagged,
+        questions: examQuestions, lastSavedAt: Date.now(), reason: reason || "autosave"
     }));
 }
 function renderQuestionPage() {
@@ -486,8 +812,10 @@ function startTimer() {
                 const appliedKey = `wgss_extra_applied_${currentStudent.username}_${activeSchedule.id}`;
                 const lastAppliedForSession = Number(localStorage.getItem(appliedKey) || "0");
                 const eventTs = Number(extraObj.ts || 0);
+                const targetStu = extraObj.targetStudent || "ALL";
                 if (extraObj && extraObj.minutes > 0 && eventTs > lastAppliedExtraTs && eventTs > lastAppliedForSession &&
-                    (extraObj.targetId === "ALL" || extraObj.targetId === activeSchedule.id)) {
+                    (extraObj.targetId === "ALL" || extraObj.targetId === activeSchedule.id) &&
+                    (targetStu === "ALL" || targetStu === currentStudent.username)) {
                     lastAppliedExtraTs = eventTs;
                     localStorage.setItem(appliedKey, String(eventTs));
                     timerSeconds += extraObj.minutes * 60;
@@ -523,19 +851,266 @@ function submitExam(e) {
         else { total += markSettings.mcMark; if (ans === q.correct) score += markSettings.mcMark; }
     });
     const percent = total > 0 ? Math.round((score / total) * 100) : 0;
-    let results = JSON.parse(localStorage.getItem("wgss_results") || "[]");
-    results.push({
+    const resultRecord = {
         id: "R" + Date.now(), scheduleId: activeSchedule.id, username: currentStudent.username,
         name: currentStudent.first + " " + currentStudent.father, grade: currentStudent.grade,
         section: currentStudent.section || "", subject: activeSchedule.subject, score, total, percent,
         questions: examQuestions, answers
-    });
+    };
+    let results = JSON.parse(localStorage.getItem("wgss_results") || "[]");
+    results.push(resultRecord);
     localStorage.setItem("wgss_results", JSON.stringify(results));
+    pushStudentUpdateToCloud();
     localStorage.removeItem(getStateStorageKey(currentStudent.username, activeSchedule));
     document.getElementById("examForm").querySelector("button[type='submit']").disabled = true;
-    const examMsg = document.getElementById("examMsg"); examMsg.style.color = "green"; examMsg.textContent = "Your exam has been submitted. Thank you.";
-    setTimeout(() => { window.location.reload(); }, 5000);
+
+    let reportText = `WOLKITE SECONDARY SCHOOL - EXAM RESULT\n` +
+                     `Student: ${resultRecord.name} (${resultRecord.username})\n` +
+                     `Grade: ${resultRecord.grade} | Section: ${resultRecord.section}\n` +
+                     `Subject: ${resultRecord.subject}\n` +
+                     `Score: ${score}/${total} (${percent}%)\n` +
+                     `Date: ${new Date().toLocaleString()}\n\n`;
+    examQuestions.forEach((q, i) => {
+        reportText += `Q${i + 1}: ${q.question}\nStudent Answer: ${answers[i] || "(Blank)"} | Correct: ${q.correct}\n\n`;
+    });
+    const reportFileName = `${currentStudent.username.replace(/[^a-zA-Z0-9]/g, "_")}_${activeSchedule.subject}_Exam_Result.txt`;
+
+    const examMsg = document.getElementById("examMsg");
+    examMsg.style.color = "#1a3d8f";
+    examMsg.textContent = "Submitting exam and sending result to teacher's email...";
+    sendSubmissionResultToEmail("Exam", resultRecord, reportText, reportFileName).then(emailed => {
+        examMsg.style.color = "green";
+        examMsg.textContent = emailed
+            ? "Your exam has been submitted and emailed to your teacher! Thank you."
+            : "Your exam has been submitted and saved! Thank you.";
+        setTimeout(() => { window.location.reload(); }, 4500);
+    });
 }
+
+/* ---------------- WORKSHEETS: ONE QUESTION AT A TIME + SOLUTION ---------------- */
+let wsCurrentStudent = null, wsAllReleased = [], wsSelectedWorksheet = null;
+let wsCurrentIndex = 0, wsStudentAnswers = [], wsCheckedFlags = [];
+
+function getReleasedWorksheetsForStudent(stu) {
+    const allWs = JSON.parse(localStorage.getItem("wgss_worksheets") || "[]");
+    const stuGrade = String(stu.grade || "").trim(), stuSection = String(stu.section || "").trim().toUpperCase();
+    return allWs.filter(ws => {
+        if (!ws || !ws.released) return false;
+        if (String(ws.grade) !== stuGrade) return false;
+        const sec = String(ws.section || "ALL").trim().toUpperCase();
+        if (sec && sec !== "ALL" && sec !== stuSection) return false;
+        return true;
+    });
+}
+function getWorksheetSubmissionRecord(username, worksheetId) {
+    return JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]").find(s => s.username === username && s.worksheetId === worksheetId) || null;
+}
+async function openStudentWorksheetsLogin() {
+    const err = document.getElementById("loginError");
+    err.style.color = "#1a3d8f";
+    err.textContent = "Syncing latest worksheets...";
+    await pullExamDataFromCloud(false);
+    loadData();
+    const u = document.getElementById("loginUser").value.trim(), p = document.getElementById("loginPass").value.trim();
+    err.style.color = "red";
+    err.textContent = "";
+    if (!u || !p) { err.textContent = "Enter your username and password first."; return; }
+    const stu = students.find(s => s.username === u && s.password === p);
+    if (!stu) { err.textContent = "Invalid username or password."; return; }
+    if (!stu.active) { err.textContent = "Your account is inactive. Contact your teacher."; return; }
+    wsCurrentStudent = stu;
+    document.getElementById("loginSection").classList.add("hidden");
+    document.getElementById("examSection").classList.add("hidden");
+    document.getElementById("worksheetHubSection").classList.remove("hidden");
+    document.getElementById("studentLogoutBtn").classList.remove("hidden");
+    document.getElementById("wsStudentMeta").innerHTML = `<b>${stu.first} ${stu.father} ${stu.grand || ""}</b> (${stu.username}) — Grade ${stu.grade} ${stu.section || ""}`;
+    renderStudentWorksheetList();
+}
+function backToStudentPortal() {
+    document.getElementById("worksheetHubSection").classList.add("hidden");
+    document.getElementById("studentLogoutBtn").classList.add("hidden");
+    document.getElementById("loginSection").classList.remove("hidden");
+}
+function closeWorksheetWorkspace() {
+    wsSelectedWorksheet = null;
+    document.getElementById("wsWorkspaceView").classList.add("hidden");
+    document.getElementById("wsListView").classList.remove("hidden");
+    renderStudentWorksheetList();
+}
+function renderStudentWorksheetList() {
+    wsAllReleased = getReleasedWorksheetsForStudent(wsCurrentStudent);
+    const container = document.getElementById("wsCardsContainer");
+    document.getElementById("wsListView").classList.remove("hidden");
+    document.getElementById("wsWorkspaceView").classList.add("hidden");
+    if (!wsAllReleased.length) {
+        container.innerHTML = "<p style='color:#4b5563;'>No worksheets have been released for your grade and section yet.</p>";
+        return;
+    }
+    container.innerHTML = wsAllReleased.map(ws => {
+        const sub = getWorksheetSubmissionRecord(wsCurrentStudent.username, ws.id);
+        const subPct = (sub && sub.total > 0) ? Math.round((sub.score / sub.total) * 100) : 0;
+        const statusTxt = sub
+            ? `<span style="color:#16a34a; font-weight:bold;">Completed — Result: ${sub.score}/${sub.total} (${subPct}%)</span>`
+            : `<span style="color:#1a3d8f; font-weight:bold;">Not Submitted Yet</span>`;
+        const qCount = Array.isArray(ws.questions) ? ws.questions.length : 0;
+        return `
+            <div class="question-block" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <div class="question-title">${ws.title} <span style="font-weight:normal; font-size:12px; color:#4b5563;">(${ws.subject} • ${qCount} Questions)</span></div>
+                    <div style="font-size:12px; color:#374151;">${ws.instructions || "Complete one question at a time and view its solution."}</div>
+                    <div style="font-size:12px; margin-top:4px;">${statusTxt}</div>
+                </div>
+                <div><button type="button" onclick="openWorksheetWorkspace('${ws.id}')">${sub ? "Work Again / View Solutions" : "Start Worksheet"}</button></div>
+            </div>
+        `;
+    }).join("");
+}
+function openWorksheetWorkspace(wsId) {
+    const ws = wsAllReleased.find(w => w.id === wsId);
+    if (!ws) return;
+    wsSelectedWorksheet = ws;
+    const qs = Array.isArray(ws.questions) ? ws.questions : [];
+    const prevSub = getWorksheetSubmissionRecord(wsCurrentStudent.username, ws.id);
+    wsCurrentIndex = 0;
+    wsStudentAnswers = prevSub && Array.isArray(prevSub.items) ? prevSub.items.map(i => i.studentAnswer || "") : new Array(qs.length).fill("");
+    wsCheckedFlags = new Array(qs.length).fill(Boolean(prevSub));
+
+    document.getElementById("wsListView").classList.add("hidden");
+    document.getElementById("wsWorkspaceView").classList.remove("hidden");
+    document.getElementById("wsActiveTitle").textContent = ws.title;
+    document.getElementById("wsActiveMeta").textContent = `Subject: ${ws.subject} | Grade ${ws.grade} (${ws.section || "ALL"}) | Teacher: ${ws.createdBy || "Teacher"}`;
+    document.getElementById("wsActiveInstructions").textContent = ws.instructions || "Answer one question at a time, check its solution, or submit the entire worksheet.";
+    document.getElementById("wsSolutionsReviewBox").classList.add("hidden");
+    renderSingleWsQuestion();
+}
+function saveCurrentWsAnswer() {
+    if (!wsSelectedWorksheet) return;
+    const qs = wsSelectedWorksheet.questions || [];
+    const q = qs[wsCurrentIndex]; if (!q) return;
+    if (q.type === "TF" || q.type === "MC") {
+        const checked = document.querySelector(`input[name="wsq_single"]:checked`);
+        wsStudentAnswers[wsCurrentIndex] = checked ? checked.value : "";
+    } else {
+        const txt = document.getElementById("wsq_single_txt");
+        wsStudentAnswers[wsCurrentIndex] = txt ? txt.value.trim() : "";
+    }
+}
+function renderSingleWsQuestion() {
+    const qs = wsSelectedWorksheet.questions || [];
+    if (!qs.length) { document.getElementById("wsQuestionsRender").innerHTML = "<p>No questions.</p>"; return; }
+    const q = qs[wsCurrentIndex];
+    const curAns = wsStudentAnswers[wsCurrentIndex] || "";
+    let inputHtml = "";
+    if (q.type === "TF") {
+        inputHtml = `<label style="display:inline-block; margin-right:16px;"><input type="radio" name="wsq_single" value="T" ${curAns === "T" ? "checked" : ""}> True</label>
+                     <label style="display:inline-block;"><input type="radio" name="wsq_single" value="F" ${curAns === "F" ? "checked" : ""}> False</label>`;
+    } else if (q.type === "MC") {
+        inputHtml = ["A", "B", "C", "D"].map(opt => `<label><input type="radio" name="wsq_single" value="${opt}" ${curAns === opt ? "checked" : ""}> ${opt}) ${q[opt] || ""}</label>`).join("");
+    } else {
+        inputHtml = `<input type="text" id="wsq_single_txt" value="${curAns.replace(/"/g, "&quot;")}" placeholder="Type your answer...">`;
+    }
+    document.getElementById("wsQuestionsRender").innerHTML = `
+        <div class="question-block">
+            <div class="question-title">Question ${wsCurrentIndex + 1} of ${qs.length}: ${q.question || ""}</div>
+            <img id="wsQImgDisplay" class="question-img hidden" alt="Worksheet Question Image">
+            <div class="options">${inputHtml}</div>
+        </div>
+    `;
+    if (q.imageId) {
+        loadStudentPhoto(q.imageId).then(d => {
+            if (d) { const el = document.getElementById("wsQImgDisplay"); if (el) { el.src = d; el.classList.remove("hidden"); } }
+        });
+    }
+    document.getElementById("wsProgressLabel").textContent = `Question ${wsCurrentIndex + 1} / ${qs.length}`;
+    document.getElementById("wsPrevBtn").disabled = (wsCurrentIndex === 0);
+    document.getElementById("wsNextBtn").disabled = (wsCurrentIndex === qs.length - 1);
+    renderSingleWsSolutionBox();
+}
+function prevWsQuestion() { saveCurrentWsAnswer(); if (wsCurrentIndex > 0) { wsCurrentIndex--; renderSingleWsQuestion(); } }
+function nextWsQuestion() { saveCurrentWsAnswer(); const qs = wsSelectedWorksheet.questions || []; if (wsCurrentIndex < qs.length - 1) { wsCurrentIndex++; renderSingleWsQuestion(); } }
+function checkCurrentWsQuestion() {
+    saveCurrentWsAnswer();
+    if (wsSelectedWorksheet.showSolutions === "hidden") { alert("Solutions are currently hidden by the teacher."); return; }
+    wsCheckedFlags[wsCurrentIndex] = true;
+    renderSingleWsSolutionBox();
+}
+function renderSingleWsSolutionBox() {
+    const box = document.getElementById("wsSingleSolutionBox");
+    const q = (wsSelectedWorksheet.questions || [])[wsCurrentIndex];
+    if (!q || (wsSelectedWorksheet.showSolutions !== "always" && !wsCheckedFlags[wsCurrentIndex])) {
+        box.classList.add("hidden"); box.innerHTML = ""; return;
+    }
+    const stuAns = wsStudentAnswers[wsCurrentIndex] || "";
+    const ok = isAnswerMatchingCorrect(stuAns, q.correct);
+    box.classList.remove("hidden");
+    box.innerHTML = `
+        <div style="font-weight:bold; color:${ok ? "#16a34a" : "#b91c1c"}; margin-bottom:4px;">${ok ? "✓ Correct!" : "✗ Review Answer"}</div>
+        <div><b>Your Answer:</b> ${stuAns || "(Blank)"}</div>
+        <div><b>Correct Answer:</b> <span style="color:#16a34a; font-weight:bold;">${q.correct}</span></div>
+        <div style="margin-top:6px;"><b>Solution:</b> ${q.solution || "No detailed solution provided."}</div>
+    `;
+}
+function isAnswerMatchingCorrect(studentAns, correctAns) {
+    const a = String(studentAns || "").trim().toLowerCase(), c = String(correctAns || "").trim().toLowerCase();
+    if (!a || !c) return false;
+    if (a === c) return true;
+    if ((c === "t" || c === "true") && (a === "t" || a === "true")) return true;
+    if ((c === "f" || c === "false") && (a === "f" || a === "false")) return true;
+    return false;
+}
+function submitWorksheetAnswers(e) {
+    if (e) e.preventDefault();
+    saveCurrentWsAnswer();
+    if (!wsSelectedWorksheet || !wsCurrentStudent) return;
+    const qs = Array.isArray(wsSelectedWorksheet.questions) ? wsSelectedWorksheet.questions : [];
+    let score = 0;
+    const items = qs.map((q, idx) => {
+        const stuAns = wsStudentAnswers[idx] || "";
+        const ok = isAnswerMatchingCorrect(stuAns, q.correct);
+        if (ok) score++;
+        return { question: q.question, type: q.type, studentAnswer: stuAns, correct: q.correct, solution: q.solution || "No detailed solution written by teacher.", isCorrect: ok };
+    });
+    const record = {
+        id: "WSS_" + Date.now(), worksheetId: wsSelectedWorksheet.id, worksheetTitle: wsSelectedWorksheet.title,
+        subject: wsSelectedWorksheet.subject, grade: wsSelectedWorksheet.grade, section: wsSelectedWorksheet.section || "",
+        username: wsCurrentStudent.username, name: `${wsCurrentStudent.first} ${wsCurrentStudent.father}`,
+        score, total: qs.length, items, submittedAt: Date.now()
+    };
+    const allSubs = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]").filter(
+        s => !(s.username === wsCurrentStudent.username && s.worksheetId === wsSelectedWorksheet.id)
+    );
+    allSubs.push(record);
+    localStorage.setItem("wgss_worksheet_submissions", JSON.stringify(allSubs));
+    pushStudentUpdateToCloud();
+    wsCheckedFlags = new Array(qs.length).fill(true);
+    renderSingleWsSolutionBox();
+    const box = document.getElementById("wsSolutionsReviewBox");
+    const pct = qs.length > 0 ? Math.round((score / qs.length) * 100) : 0;
+    box.classList.remove("hidden");
+    box.innerHTML = `<h4 style="margin:0 0 6px 0; color:#1e40af;">Worksheet Submitted!</h4><div><b>Score:</b> ${score} / ${qs.length} (${pct}%)</div><div id="wsEmailSentNote" style="font-size:12px; color:#1a3d8f; margin-top:4px;">Sending worksheet result to teacher's email...</div>`;
+
+    let wsReportText = `WOLKITE SECONDARY SCHOOL - WORKSHEET RESULT\n` +
+                       `Student: ${record.name} (${record.username})\n` +
+                       `Grade: ${record.grade} | Section: ${record.section}\n` +
+                       `Worksheet: ${record.worksheetTitle} (${record.subject})\n` +
+                       `Score: ${score}/${qs.length} (${pct}%)\n` +
+                       `Date: ${new Date().toLocaleString()}\n\n`;
+    items.forEach((it, idx) => {
+        wsReportText += `Q${idx + 1}: ${it.question}\nStudent Answer: ${it.studentAnswer || "(Blank)"} | Correct: ${it.correct} | Status: ${it.isCorrect ? "Correct" : "Incorrect"}\n\n`;
+    });
+    const wsReportFileName = `${wsCurrentStudent.username.replace(/[^a-zA-Z0-9]/g, "_")}_${wsSelectedWorksheet.subject}_Worksheet_Result.txt`;
+    const emailPayloadRecord = Object.assign({}, record, { total: qs.length, percent: pct });
+    sendSubmissionResultToEmail("Worksheet", emailPayloadRecord, wsReportText, wsReportFileName).then(emailed => {
+        const note = document.getElementById("wsEmailSentNote");
+        if (note) {
+            note.style.color = emailed ? "#16a34a" : "#4b5563";
+            note.textContent = emailed
+                ? "Result report emailed directly to your teacher!"
+                : "Saved locally (configure Cloud URL for automatic email delivery).";
+        }
+    });
+}
+
 function shuffleArray(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
 </script>
 </body>
