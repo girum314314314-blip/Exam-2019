@@ -124,12 +124,6 @@ th { background:#e5e7eb; }
     </div>
     <button type="button" onclick="adminLogin()">Login</button>
     <p id="adminLoginError" style="color:red; font-size:13px;"></p>
-    <hr style="margin:14px 0;">
-    <div class="field">
-        <label>Or Login Using Encrypted Staff File (.wgss)</label>
-        <input type="file" id="staffWgssLoginFile" accept=".wgss" onchange="loginWithStaffWgssFile(event)">
-    </div>
-    <p id="staffWgssLoginStatus" style="font-size:12px; color:#1a3d8f;"></p>
 </div>
 
 <div id="app" class="layout hidden">
@@ -447,7 +441,6 @@ th { background:#e5e7eb; }
                     <button type="button" class="success" onclick="exportAndEmailEncryptedPackage(true)">Download Encrypted .wgss & Send to Email</button>
                     <button type="button" onclick="exportAndEmailEncryptedPackage(false)">Download Encrypted .wgss Only</button>
                     <button type="button" class="secondary" onclick="generateGithubShareLink()">Generate GitHub Student Link</button>
-                    <button type="button" class="telegram" onclick="exportStaffLoginWgss()">Export Admin / Teacher Login (.wgss)</button>
                     <div class="field" style="margin-top:8px;">
                         <label>Generated Student GitHub Link (Auto-loads Encrypted File & Syncs Results to Email)</label>
                         <div style="display:flex; gap:6px;">
@@ -702,7 +695,7 @@ function renderAdmins() {
     tbody.innerHTML = "";
     admins.forEach((a, idx) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${idx + 1}</td><td>${a.username}</td><td><span id="apw_${a.id}" style="letter-spacing:2px;">******</span><span class="eye-btn" onclick="toggleAdminRowPw('${a.id}', '${a.password.replace(/'/g, "\'")}')">👁</span></td><td>${a.name}</td><td>${a.active ? '<span class="badge active">Active</span>' : '<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editAdminAccount('${a.id}')">Edit</button><button type="button" class="danger" onclick="deleteAdminAccount('${a.id}')">Delete</button></td>`;
+        tr.innerHTML = `<td>${idx + 1}</td><td>${a.username}</td><td><span id="apw_${a.id}" style="letter-spacing:2px;">******</span><span class="eye-btn" onclick="toggleAdminRowPw('${a.id}', '${a.password.replace(/'/g, "\\'")}')">👁</span></td><td>${a.name}</td><td>${a.active ? '<span class="badge active">Active</span>' : '<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editAdminAccount('${a.id}')">Edit</button><button type="button" class="danger" onclick="deleteAdminAccount('${a.id}')">Delete</button></td>`;
         tbody.appendChild(tr);
     });
 }
@@ -2034,14 +2027,12 @@ async function exportAndEmailEncryptedPackage(alsoSendEmail) {
             ? `wgss_${currentTeacher.subject.toLowerCase().replace(/[^a-z0-9]/g, "_")}_package.wgss`
             : "wgss_exam_package.wgss";
 
-        // Trigger local download so Admin/Teacher has the encrypted file ready for GitHub
         const blob = new Blob([encryptedText], { type: "application/octet-stream" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
         a.download = fileName;
         a.click();
 
-        // Update suggested GitHub file URL automatically
         const baseUrl = (document.getElementById("githubPagesBaseUrl").value || "https://girum314314314-blip.github.io/Exam-2019/exam.html").trim();
         const folderUrl = baseUrl.replace(/\/[^\/]*$/, "/");
         document.getElementById("githubPkgFileUrl").value = folderUrl + fileName;
@@ -2068,19 +2059,10 @@ async function exportAndEmailEncryptedPackage(alsoSendEmail) {
                 to: recipientEmail,
                 cc: (recipientEmail !== adminEmail) ? adminEmail : "",
                 subject: `WGSS Encrypted Exam Package (${fileName})`,
-                body: `Hello,
-
-Attached is your AES-256 encrypted Wolkite Secondary School exam/worksheet package (${fileName}).
-
-` +
-                      `1. Students cannot open or read this file directly.
-` +
-                      `2. Upload '${fileName}' to your GitHub repository (Exam-2019).
-` +
-                      `3. Share this Student Exam Link:
-${shareLink}
-
-` +
+                body: `Hello,\n\nAttached is your AES-256 encrypted Wolkite Secondary School exam/worksheet package (${fileName}).\n\n` +
+                      `1. Students cannot open or read this file directly.\n` +
+                      `2. Upload '${fileName}' to your GitHub repository (Exam-2019).\n` +
+                      `3. Share this Student Exam Link:\n${shareLink}\n\n` +
                       `All student exam & worksheet results will automatically be sent to ${recipientEmail} and ${adminEmail}.`,
                 fileName: fileName,
                 fileContent: encryptedText
@@ -2176,185 +2158,6 @@ function copyAppsScriptSnippet() {
         navigator.clipboard.writeText(ta.value).then(() => {
             setStatus("gmailSyncStatus", "Google Apps Script code copied to clipboard!", false);
         });
-    }
-}
-
-
-/* ---------------- ENCRYPTED STAFF LOGIN (.wgss) FOR ADMIN & TEACHER ---------------- */
-async function decryptStaffWgssText(encryptedText) {
-    const clean = String(encryptedText || "").trim();
-    if (!clean.startsWith("WGSS_SECURE_PKG_V1::")) {
-        throw new Error("Invalid or tampered .wgss file.");
-    }
-    const b64 = clean.slice("WGSS_SECURE_PKG_V1::".length);
-    const binary = atob(b64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    if (bytes.length < 29) throw new Error("Corrupted .wgss file.");
-    const salt = bytes.slice(0, 16);
-    const iv = bytes.slice(16, 28);
-    const ciphertext = bytes.slice(28);
-    const key = await deriveWgssAesKey(salt);
-    const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-    return JSON.parse(new TextDecoder().decode(plainBuf));
-}
-
-async function exportStaffLoginWgss() {
-    const stId = "encryptedPkgStatus";
-    setStatus(stId, "Encrypting Admin/Teacher login package (.wgss)...", false);
-    try {
-        loadAdmins();
-        const curTeachers = JSON.parse(localStorage.getItem("wgss_teachers") || "[]");
-        const photos = await getAllPhotosFromDB();
-
-        const payload = {
-            format: "WGSS_STAFF_LOGIN_PACKAGE",
-            scope: (currentRole === "teacher") ? "teacher_login" : "admin_teacher_login",
-            exportedAt: Date.now(),
-            exportedBy: (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : (currentAdmin ? currentAdmin.username : "admin"),
-            adminEmail: localStorage.getItem("wgss_gmail_email") || "girum314314314@gmail.com",
-            syncUrl: getAdminSyncUrl(),
-            adminPassword: getAdminPassword(),
-            admins: admins,
-            teachers: (currentRole === "teacher" && currentTeacher)
-                ? curTeachers.filter(t => t.username === currentTeacher.username)
-                : curTeachers,
-            students: JSON.parse(localStorage.getItem("wgss_students") || "[]"),
-            subjects: JSON.parse(localStorage.getItem("wgss_subjects") || "[]"),
-            questions: (currentRole === "teacher" && currentTeacher)
-                ? questions.filter(q => q.subject === currentTeacher.subject || q.addedBy === currentTeacher.username)
-                : questions,
-            worksheets: (currentRole === "teacher" && currentTeacher)
-                ? worksheets.filter(w => w.subject === currentTeacher.subject || w.createdBy === currentTeacher.username)
-                : worksheets,
-            markSettings: JSON.parse(localStorage.getItem("wgss_mark_settings") || '{"tfMark":1,"mcMark":1}'),
-            examSchedules: (currentRole === "teacher" && currentTeacher)
-                ? examSchedules.filter(s => s.subject === currentTeacher.subject || s.createdBy === currentTeacher.username)
-                : examSchedules,
-            examMasterEnabled: localStorage.getItem("wgss_exam_master_enabled") !== "false",
-            reentryMode: localStorage.getItem("wgss_reentry_mode") || "specific",
-            photos: photos
-        };
-
-        const encryptedText = await encryptWgssPackageObject(payload);
-        const fileName = (currentRole === "teacher" && currentTeacher)
-            ? `wgss_teacher_${currentTeacher.username.toLowerCase()}.wgss`
-            : "wgss_staff_login.wgss";
-
-        const blob = new Blob([encryptedText], { type: "application/octet-stream" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = fileName;
-        a.click();
-        setStatus(stId, `Encrypted staff login file '${fileName}' downloaded!`, false);
-    } catch (err) {
-        setStatus(stId, "Failed to generate staff .wgss: " + err.message, true);
-    }
-}
-
-async function loginWithStaffWgssFile(event) {
-    const file = event.target.files && event.target.files[0];
-    const st = document.getElementById("staffWgssLoginStatus");
-    const err = document.getElementById("adminLoginError");
-    if (!file) return;
-    err.textContent = "";
-    if (st) { st.style.color = "#1a3d8f"; st.textContent = "Decrypting .wgss login file..."; }
-
-    try {
-        const text = await file.text();
-        const pkg = await decryptStaffWgssText(text);
-        const isStaffPkg = pkg && (pkg.format === "WGSS_STAFF_LOGIN_PACKAGE" || Array.isArray(pkg.admins) || Array.isArray(pkg.teachers));
-        if (!isStaffPkg) throw new Error("This .wgss file does not contain Admin/Teacher login data.");
-
-        if (pkg.syncUrl && !getAdminSyncUrl()) {
-            localStorage.setItem("wgss_gmail_sync_url", pkg.syncUrl);
-        }
-        if (pkg.adminEmail) localStorage.setItem("wgss_gmail_email", pkg.adminEmail);
-        if (pkg.adminPassword) setAdminPassword(pkg.adminPassword);
-        if (Array.isArray(pkg.admins) && pkg.admins.length) {
-            localStorage.setItem("wgss_admins", JSON.stringify(pkg.admins));
-        }
-        if (Array.isArray(pkg.teachers) && pkg.teachers.length) {
-            const existingT = JSON.parse(localStorage.getItem("wgss_teachers") || "[]");
-            const mergedT = mergeCloudRecordsById(pkg.teachers, existingT);
-            localStorage.setItem("wgss_teachers", JSON.stringify(mergedT));
-        }
-        if (Array.isArray(pkg.students)) localStorage.setItem("wgss_students", JSON.stringify(pkg.students));
-        if (Array.isArray(pkg.subjects)) localStorage.setItem("wgss_subjects", JSON.stringify(pkg.subjects));
-        if (Array.isArray(pkg.questions)) localStorage.setItem("wgss_questions", JSON.stringify(pkg.questions));
-        if (Array.isArray(pkg.worksheets)) localStorage.setItem("wgss_worksheets", JSON.stringify(pkg.worksheets));
-        if (pkg.markSettings) localStorage.setItem("wgss_mark_settings", JSON.stringify(pkg.markSettings));
-        if (Array.isArray(pkg.examSchedules)) localStorage.setItem("wgss_exam_schedules", JSON.stringify(pkg.examSchedules));
-        if (typeof pkg.examMasterEnabled === "boolean") localStorage.setItem("wgss_exam_master_enabled", String(pkg.examMasterEnabled));
-        if (pkg.reentryMode) localStorage.setItem("wgss_reentry_mode", pkg.reentryMode);
-        if (pkg.photos) await restoreAllPhotosToDB(pkg.photos);
-
-        loadAdmins();
-        const loadedTeachers = JSON.parse(localStorage.getItem("wgss_teachers") || "[]");
-        const requestedRole = document.getElementById("loginRole") ? document.getElementById("loginRole").value : "admin";
-        const requestedAdminUser = (document.getElementById("adminLoginUser")?.value || "").trim();
-        const requestedTeacherUser = (document.getElementById("teacherLoginUser")?.value || "").trim();
-
-        let matchedTeacher = null;
-        let matchedAdmin = null;
-
-        if (requestedRole === "teacher") {
-            matchedTeacher = requestedTeacherUser
-                ? loadedTeachers.find(t => t.username === requestedTeacherUser && t.active)
-                : loadedTeachers.find(t => t.active);
-        } else {
-            matchedAdmin = requestedAdminUser
-                ? admins.find(a => a.username === requestedAdminUser && a.active)
-                : admins.find(a => a.active);
-            if (!matchedAdmin && !requestedAdminUser && loadedTeachers.length) {
-                matchedTeacher = loadedTeachers.find(t => t.active) || null;
-            }
-        }
-
-        if (matchedTeacher) {
-            currentRole = "teacher";
-            currentTeacher = matchedTeacher;
-            currentAdmin = null;
-        } else if (matchedAdmin) {
-            currentRole = "admin";
-            currentAdmin = matchedAdmin;
-            currentTeacher = null;
-        } else {
-            throw new Error("No active Admin or Teacher account found inside this .wgss file.");
-        }
-
-        document.getElementById("adminLoginSection").classList.add("hidden");
-        document.getElementById("app").classList.remove("hidden");
-        document.getElementById("headerSessionControls").classList.remove("hidden");
-        loadSubjects();
-        initSubjectDropdowns();
-        loadAll();
-
-        if (currentRole === "teacher") {
-            ["students","teachers","subjects","marks","system"].forEach(id => document.getElementById("nav-" + id).classList.add("hidden"));
-            document.getElementById("nav-exam").classList.remove("hidden");
-            document.getElementById("nav-worksheets").classList.remove("hidden");
-            document.getElementById("nav-results").classList.remove("hidden");
-            showPage("questions", document.getElementById("nav-questions"));
-            document.getElementById("loggedTeacherBadge").textContent = `(Logged in via .wgss as: ${currentTeacher.name} - ${currentTeacher.subject})`;
-            document.getElementById("loggedTeacherWorksheetBadge").textContent = `(Logged in via .wgss as: ${currentTeacher.name} - ${currentTeacher.subject})`;
-            document.getElementById("loggedTeacherResultBadge").textContent = `(Subject: ${currentTeacher.subject})`;
-            document.getElementById("qSubject").value = currentTeacher.subject; document.getElementById("qSubject").disabled = true;
-            document.getElementById("examSubject").value = currentTeacher.subject; document.getElementById("examSubject").disabled = true;
-            document.getElementById("wsSubject").value = currentTeacher.subject; document.getElementById("wsSubject").disabled = true;
-            document.getElementById("resFilterSubject").value = currentTeacher.subject; document.getElementById("resFilterSubject").disabled = true;
-        } else {
-            ["students","teachers","subjects","questions","worksheets","exam","marks","results","system"].forEach(id => document.getElementById("nav-" + id).classList.remove("hidden"));
-            document.getElementById("qSubject").disabled = false; document.getElementById("examSubject").disabled = false; document.getElementById("wsSubject").disabled = false;
-            document.getElementById("resFilterSubject").disabled = false;
-            document.getElementById("loggedTeacherResultBadge").textContent = "";
-            showPage("students", document.getElementById("nav-students"));
-        }
-    } catch (e) {
-        if (st) st.textContent = "";
-        err.textContent = "Staff .wgss login failed: " + e.message;
-    } finally {
-        event.target.value = "";
     }
 }
 </script>
