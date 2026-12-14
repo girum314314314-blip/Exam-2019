@@ -39,6 +39,7 @@ button.success { background:#16a34a; }
 #lockBanner { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:8px 12px; border-radius:6px; font-size:12px; margin-bottom:12px; }
 .resume-note { background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; padding:8px 12px; border-radius:6px; font-size:12px; margin-bottom:12px; }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
 <header>
@@ -69,6 +70,7 @@ button.success { background:#16a34a; }
     </div>
     <button type="button" onclick="studentLogin()">Login / Continue Exam</button>
     <button type="button" class="secondary" onclick="openStudentWorksheetsLogin()">Practice Released Worksheets</button>
+    <button type="button" class="success" onclick="openStudentResultsLogin()">View My Results &amp; Charts</button>
     <div id="reentryRequestBox" class="hidden" style="margin-top:10px; padding:10px; background:#fffbeb; border:1px solid #fcd34d; border-radius:6px;">
         <div id="reentryStatusText" style="font-size:12px; color:#92400e; margin-bottom:6px;"></div>
         <button type="button" onclick="requestAdminContinuePermission()">Request Continue Permission from Admin</button>
@@ -90,9 +92,7 @@ button.success { background:#16a34a; }
         </div>
     </div>
     <p id="loginError"></p>
-    <div style="margin-top:10px; text-align:right; font-size:11px;">
-        <a href="admin.html" style="color:#1a3d8f; text-decoration:none;">Admin / Teacher Portal →</a>
-    </div>
+
 </div>
 
 <!-- WORKSHEETS HUB (ONE QUESTION AT A TIME + SOLUTION) -->
@@ -130,6 +130,53 @@ button.success { background:#16a34a; }
         </form>
         <div id="wsSingleSolutionBox" class="hidden" style="margin-top:14px; padding:12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px;"></div>
         <div id="wsSolutionsReviewBox" class="hidden" style="margin-top:16px; padding:14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px;"></div>
+    </div>
+</div>
+
+<!-- STUDENT RESULTS & CHARTS SECTION -->
+<div id="studentResultsSection" class="container hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div>
+            <h2 style="margin:0;">My Exam &amp; Subject Results</h2>
+            <div id="resStudentMeta" style="font-size:13px; color:#374151; margin-top:4px;"></div>
+        </div>
+        <div>
+            <button type="button" class="secondary" onclick="refreshStudentResultsView()">Refresh</button>
+            <button type="button" class="secondary" onclick="closeStudentResultsSection()">Back to Login</button>
+        </div>
+    </div>
+
+    <div class="question-block" style="background:#f8fafc;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+            <div class="field" style="margin:0; min-width:180px;">
+                <label>Filter by Subject</label>
+                <select id="stuResSubjectFilter" onchange="renderStudentResultsAndCharts()">
+                    <option value="ALL">All Subjects</option>
+                </select>
+            </div>
+            <div style="font-size:13px; color:#1f2937;" id="stuResOverallBadge"></div>
+        </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:15px; margin-bottom:15px;">
+        <div class="question-block" style="background:#fff;">
+            <h4 style="margin:0 0 8px 0; color:#1a3d8f;">Subject Average Performance (%)</h4>
+            <canvas id="stuSubjectBarChart" height="210"></canvas>
+        </div>
+        <div class="question-block" style="background:#fff;">
+            <h4 style="margin:0 0 8px 0; color:#1a3d8f;">Exam Score Progression (%)</h4>
+            <canvas id="stuTrendLineChart" height="210"></canvas>
+        </div>
+    </div>
+
+    <div class="question-block" style="background:#fff;">
+        <h4 style="margin:0 0 8px 0; color:#1a3d8f;">100-Mark Collection Summary by Subject</h4>
+        <div id="stuSubject100TableWrap" style="overflow-x:auto;"></div>
+    </div>
+
+    <div class="question-block" style="background:#fff;">
+        <h4 style="margin:0 0 8px 0; color:#1a3d8f;">Detailed Exam &amp; Worksheet Records</h4>
+        <div id="stuResultsTableWrap" style="overflow-x:auto;"></div>
     </div>
 </div>
 
@@ -1109,6 +1156,183 @@ function submitWorksheetAnswers(e) {
                 : "Saved locally (configure Cloud URL for automatic email delivery).";
         }
     });
+}
+
+
+/* ---------------- STUDENT RESULTS & CHARTS ---------------- */
+let resCurrentStudent = null;
+let stuSubjectChartInstance = null;
+let stuTrendChartInstance = null;
+
+async function openStudentResultsLogin() {
+    const err = document.getElementById("loginError");
+    err.style.color = "#1a3d8f";
+    err.textContent = "Syncing latest results...";
+    await pullExamDataFromCloud(false);
+    loadData();
+    const u = document.getElementById("loginUser").value.trim(), p = document.getElementById("loginPass").value.trim();
+    err.style.color = "red";
+    err.textContent = "";
+    if (!u || !p) { err.textContent = "Enter your username and password first."; return; }
+    const stu = students.find(s => s.username === u && s.password === p);
+    if (!stu) { err.textContent = "Invalid username or password."; return; }
+    if (!stu.active) { err.textContent = "Your account is inactive. Contact your teacher."; return; }
+    resCurrentStudent = stu;
+    document.getElementById("loginSection").classList.add("hidden");
+    document.getElementById("examSection").classList.add("hidden");
+    document.getElementById("worksheetHubSection").classList.add("hidden");
+    document.getElementById("studentResultsSection").classList.remove("hidden");
+    document.getElementById("resStudentMeta").innerHTML = `<b>${stu.first} ${stu.father} ${stu.grand || ""}</b> (${stu.username}) — Grade ${stu.grade} ${stu.section || ""}`;
+    populateStudentResultSubjects();
+    renderStudentResultsAndCharts();
+}
+
+function closeStudentResultsSection() {
+    resCurrentStudent = null;
+    document.getElementById("studentResultsSection").classList.add("hidden");
+    document.getElementById("loginSection").classList.remove("hidden");
+}
+
+async function refreshStudentResultsView() {
+    await pullExamDataFromCloud(false);
+    populateStudentResultSubjects();
+    renderStudentResultsAndCharts();
+}
+
+function getStudentAllRecords(username) {
+    const exams = JSON.parse(localStorage.getItem("wgss_results") || "[]")
+        .filter(r => r.username === username)
+        .map((r, idx) => ({
+            type: "Exam",
+            title: r.subject + " Exam",
+            subject: r.subject,
+            score: Number(r.score || 0),
+            total: Number(r.total || 0),
+            percent: r.total > 0 ? Math.round((Number(r.score || 0) / Number(r.total || 0)) * 100) : Number(r.percent || 0),
+            ts: Number(String(r.id || "").replace(/\D/g, "")) || (idx + 1)
+        }));
+    const wss = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]")
+        .filter(w => w.username === username)
+        .map(w => ({
+            type: "Worksheet",
+            title: w.worksheetTitle || (w.subject + " Worksheet"),
+            subject: w.subject,
+            score: Number(w.score || 0),
+            total: Number(w.total || 0),
+            percent: w.total > 0 ? Math.round((Number(w.score || 0) / Number(w.total || 0)) * 100) : 0,
+            ts: Number(w.submittedAt || 0)
+        }));
+    return exams.concat(wss).sort((a, b) => a.ts - b.ts);
+}
+
+function populateStudentResultSubjects() {
+    if (!resCurrentStudent) return;
+    const sel = document.getElementById("stuResSubjectFilter");
+    const prev = sel.value || "ALL";
+    const recs = getStudentAllRecords(resCurrentStudent.username);
+    const subs = Array.from(new Set(recs.map(r => r.subject).filter(Boolean)));
+    sel.innerHTML = '<option value="ALL">All Subjects</option>';
+    subs.forEach(s => {
+        const o = document.createElement("option");
+        o.value = s; o.textContent = s;
+        sel.appendChild(o);
+    });
+    if (subs.includes(prev)) sel.value = prev;
+}
+
+function renderStudentResultsAndCharts() {
+    if (!resCurrentStudent) return;
+    const allRecs = getStudentAllRecords(resCurrentStudent.username);
+    const subFilter = document.getElementById("stuResSubjectFilter").value || "ALL";
+    const recs = subFilter === "ALL" ? allRecs : allRecs.filter(r => r.subject === subFilter);
+
+    const totalRaw = recs.reduce((acc, r) => acc + r.score, 0);
+    const totalMax = recs.reduce((acc, r) => acc + r.total, 0);
+    const overallPct = totalMax > 0 ? ((totalRaw / totalMax) * 100).toFixed(1) : "0.0";
+    document.getElementById("stuResOverallBadge").innerHTML =
+        `<b>Assessments Taken:</b> ${recs.length} &nbsp;|&nbsp; <b>Total Raw:</b> ${totalRaw} / ${totalMax} &nbsp;|&nbsp; <b>Overall Average:</b> <span style="color:#16a34a; font-weight:bold;">${overallPct}%</span>`;
+
+    // Subject aggregation
+    const subMap = new Map();
+    allRecs.forEach(r => {
+        if (subFilter !== "ALL" && r.subject !== subFilter) return;
+        if (!subMap.has(r.subject)) subMap.set(r.subject, { subject: r.subject, count: 0, raw: 0, max: 0 });
+        const item = subMap.get(r.subject);
+        item.count += 1;
+        item.raw += r.score;
+        item.max += r.total;
+    });
+    const subRows = Array.from(subMap.values()).map(s => ({
+        ...s,
+        out100: s.max > 0 ? Number(((s.raw / s.max) * 100).toFixed(1)) : 0
+    }));
+
+    // 100-Mark Collection Table
+    const sumWrap = document.getElementById("stuSubject100TableWrap");
+    if (!subRows.length) {
+        sumWrap.innerHTML = "<p style='color:#6b7280; font-size:13px;'>No results recorded yet.</p>";
+    } else {
+        sumWrap.innerHTML = `<table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <thead><tr style="background:#e5e7eb;"><th style="border:1px solid #ddd; padding:6px;">Subject</th><th style="border:1px solid #ddd; padding:6px;">Assessments</th><th style="border:1px solid #ddd; padding:6px;">Total Score</th><th style="border:1px solid #ddd; padding:6px;">Out of 100</th></tr></thead>
+            <tbody>${subRows.map(s => `<tr><td style="border:1px solid #ddd; padding:6px;"><b>${s.subject}</b></td><td style="border:1px solid #ddd; padding:6px;">${s.count}</td><td style="border:1px solid #ddd; padding:6px;">${s.raw} / ${s.max}</td><td style="border:1px solid #ddd; padding:6px; color:#1a3d8f;"><b>${s.out100} / 100</b></td></tr>`).join("")}</tbody>
+        </table>`;
+    }
+
+    // Detailed Table
+    const detWrap = document.getElementById("stuResultsTableWrap");
+    if (!recs.length) {
+        detWrap.innerHTML = "<p style='color:#6b7280; font-size:13px;'>No exam or worksheet records found.</p>";
+    } else {
+        detWrap.innerHTML = `<table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <thead><tr style="background:#e5e7eb;"><th style="border:1px solid #ddd; padding:6px;">#</th><th style="border:1px solid #ddd; padding:6px;">Type</th><th style="border:1px solid #ddd; padding:6px;">Subject</th><th style="border:1px solid #ddd; padding:6px;">Title</th><th style="border:1px solid #ddd; padding:6px;">Score</th><th style="border:1px solid #ddd; padding:6px;">Percent</th></tr></thead>
+            <tbody>${recs.map((r, i) => `<tr><td style="border:1px solid #ddd; padding:6px;">${i + 1}</td><td style="border:1px solid #ddd; padding:6px;">${r.type}</td><td style="border:1px solid #ddd; padding:6px;">${r.subject}</td><td style="border:1px solid #ddd; padding:6px;">${r.title}</td><td style="border:1px solid #ddd; padding:6px;">${r.score} / ${r.total}</td><td style="border:1px solid #ddd; padding:6px;"><b>${r.percent}%</b></td></tr>`).join("")}</tbody>
+        </table>`;
+    }
+
+    // Charts
+    if (typeof Chart !== "undefined") {
+        const ctxBar = document.getElementById("stuSubjectBarChart");
+        if (stuSubjectChartInstance) stuSubjectChartInstance.destroy();
+        stuSubjectChartInstance = new Chart(ctxBar, {
+            type: "bar",
+            data: {
+                labels: subRows.map(s => s.subject),
+                datasets: [{
+                    label: "Score Out of 100 (%)",
+                    data: subRows.map(s => s.out100),
+                    backgroundColor: ["#1a3d8f", "#16a34a", "#0284c7", "#d97706", "#7c3aed", "#dc2626"],
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: { y: { beginAtZero: true, max: 100 } },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        const ctxLine = document.getElementById("stuTrendLineChart");
+        if (stuTrendChartInstance) stuTrendChartInstance.destroy();
+        stuTrendChartInstance = new Chart(ctxLine, {
+            type: "line",
+            data: {
+                labels: recs.map((r, i) => `${r.subject} (${r.type} #${i + 1})`),
+                datasets: [{
+                    label: "Score (%)",
+                    data: recs.map(r => r.percent),
+                    borderColor: "#1a3d8f",
+                    backgroundColor: "rgba(26, 61, 143, 0.15)",
+                    fill: true,
+                    tension: 0.25,
+                    pointRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: { y: { beginAtZero: true, max: 100 } }
+            }
+        });
+    }
 }
 
 function shuffleArray(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }

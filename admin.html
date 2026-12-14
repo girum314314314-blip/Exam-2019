@@ -85,6 +85,7 @@ th { background:#e5e7eb; }
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
 <header>
@@ -464,17 +465,40 @@ th { background:#e5e7eb; }
 
         <!-- RESULTS -->
         <div id="page-results" class="hidden">
-            <h2>Results <span id="loggedTeacherResultBadge" style="font-size:13px; color:#4b5563;"></span></h2>
+            <h2>Results, Charts &amp; Telegram Announcements <span id="loggedTeacherResultBadge" style="font-size:13px; color:#4b5563;"></span></h2>
             <div class="card-box">
                 <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
                     <div class="field" style="margin:0; min-width:130px;"><label>Filter Grade</label><select id="resFilterGrade" onchange="loadResults()"><option value="ALL">All Grades</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select></div>
                     <div class="field" style="margin:0; min-width:130px;"><label>Filter Section</label><input type="text" id="resFilterSection" placeholder="e.g. A or 10A" oninput="loadResults()"></div>
                     <div class="field" style="margin:0; min-width:150px;"><label>Filter Subject</label><select id="resFilterSubject" onchange="loadResults()"><option value="ALL">All Subjects</option></select></div>
+                    <div class="field" style="margin:0; min-width:180px;"><label>Filter Student (For Chart / Single View)</label><select id="resFilterStudent" onchange="loadResults()"><option value="ALL">All Students (Whole Class)</option></select></div>
                     <div>
                         <button type="button" onclick="loadResults()">Refresh Results</button>
                         <button type="button" class="success" onclick="exportResultsExcel()">Export Excel (.xls)</button>
-                        <button type="button" onclick="exportResultsCSV()">Export CSV</button>
+                        <button type="button" class="secondary" onclick="exportResultsCSV()">Export CSV</button>
                         <button type="button" class="secondary" onclick="downloadAllResults()">Export TXT</button>
+                    </div>
+                </div>
+                <div style="margin-top:12px; padding-top:10px; border-top:1px solid #e5e7eb; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <span style="font-size:12px; font-weight:bold; color:#0088cc;">Telegram Channel Result Announcement:</span>
+                    <button type="button" class="telegram" onclick="announceFilteredResultsToTelegram('exam')">Announce Exam Results (Filtered)</button>
+                    <button type="button" class="telegram" onclick="announceFilteredResultsToTelegram('subject')">Announce Subject 100-Mark Summary</button>
+                    <button type="button" class="success" onclick="announceFilteredResultsToTelegram('direct_bot')">Auto-Post Directly to Telegram Bot Channel</button>
+                </div>
+                <p id="resTelegramPostStatus" style="font-size:12px; margin:6px 0 0 0;"></p>
+            </div>
+
+            <!-- ANALYTICS & PERFORMANCE CHARTS -->
+            <div class="card-box">
+                <h3 style="margin-top:0;">Result Performance Charts (Whole Class &amp; Individual Student)</h3>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:16px;">
+                    <div style="border:1px solid #e5e7eb; border-radius:6px; padding:12px; background:#f8fafc;">
+                        <h4 id="wholeChartTitle" style="margin:0 0 8px 0; color:#1a3d8f;">Whole Class / Subject Average Score (%)</h4>
+                        <canvas id="adminWholeChart" height="210"></canvas>
+                    </div>
+                    <div style="border:1px solid #e5e7eb; border-radius:6px; padding:12px; background:#f8fafc;">
+                        <h4 id="studentChartTitle" style="margin:0 0 8px 0; color:#16a34a;">Individual Student Performance Across Exams &amp; Subjects (%)</h4>
+                        <canvas id="adminStudentChart" height="210"></canvas>
                     </div>
                 </div>
             </div>
@@ -487,11 +511,11 @@ th { background:#e5e7eb; }
 
             <div class="card-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
-                    <h3 style="margin:0;">100-Mark Collection Summary (Summed Out of 100 per Class & Section)</h3>
+                    <h3 style="margin:0;">100-Mark Collection Summary (Summed Out of 100 per Class &amp; Section)</h3>
                     <button type="button" class="success" onclick="exportSummary100Excel()">Export 100-Mark Summary (Excel)</button>
                 </div>
                 <table id="summary100Table" style="margin-top:10px;">
-                    <thead><tr><th>#</th><th>Username</th><th>Name</th><th>Grade</th><th>Section</th><th>Subject</th><th>Tests Taken</th><th>Total Raw Score</th><th>Total Possible</th><th>Collected Out of 100</th></tr></thead>
+                    <thead><tr><th>#</th><th>Username</th><th>Name</th><th>Grade</th><th>Section</th><th>Subject</th><th>Tests Taken</th><th>Total Raw Score</th><th>Total Possible</th><th>Collected Out of 100</th><th>Telegram</th></tr></thead>
                     <tbody></tbody>
                 </table>
             </div>
@@ -1832,29 +1856,68 @@ function applyQuickPasswordReset() {
     document.getElementById("pwResetNewValue").value = ""; setStatus("quickPwStatus", "Password updated.", false);
 }
 
-/* ---------------- RESULTS & 100-MARK COLLECTION ---------------- */
-function getFilteredResults() {
+/* ---------------- RESULTS, CHARTS & TELEGRAM ANNOUNCEMENTS ---------------- */
+let adminWholeChartInst = null;
+let adminStudentChartInst = null;
+
+function populateResultStudentDropdown() {
+    const sel = document.getElementById("resFilterStudent");
+    if (!sel) return;
+    const prev = sel.value || "ALL";
+    const all = JSON.parse(localStorage.getItem("wgss_results") || "[]");
+    const map = new Map();
+    all.forEach(r => {
+        if (r && r.username && !map.has(r.username)) {
+            map.set(r.username, `${r.name} (${r.username}) - G${r.grade}${r.section || ""}`);
+        }
+    });
+    sel.innerHTML = '<option value="ALL">All Students (Whole Class)</option>';
+    map.forEach((label, uname) => {
+        const o = document.createElement("option");
+        o.value = uname;
+        o.textContent = label;
+        sel.appendChild(o);
+    });
+    if (map.has(prev)) sel.value = prev;
+}
+
+function getFilteredResults(ignoreStudentFilter) {
     const all = JSON.parse(localStorage.getItem("wgss_results") || "[]");
     const g = document.getElementById("resFilterGrade") ? document.getElementById("resFilterGrade").value : "ALL";
     const sec = document.getElementById("resFilterSection") ? document.getElementById("resFilterSection").value.trim().toUpperCase() : "";
     const sub = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : (document.getElementById("resFilterSubject") ? document.getElementById("resFilterSubject").value : "ALL");
+    const stu = (!ignoreStudentFilter && document.getElementById("resFilterStudent")) ? document.getElementById("resFilterStudent").value : "ALL";
     return all.filter(r => {
         if (g !== "ALL" && String(r.grade) !== String(g)) return false;
         if (sec && String(r.section || "").toUpperCase() !== sec) return false;
         if (sub !== "ALL" && r.subject !== sub) return false;
+        if (stu !== "ALL" && r.username !== stu) return false;
         return true;
     });
 }
+
 function loadResults() {
-    const results = getFilteredResults();
+    populateResultStudentDropdown();
+    const results = getFilteredResults(false);
+    const wholeResults = getFilteredResults(true);
     const tbody = document.querySelector("#resultsTable tbody"); tbody.innerHTML = "";
     results.forEach((r, idx) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td><button type="button" onclick="viewResult('${r.id}')">View</button><button type="button" onclick="downloadResult('${r.id}')">Download</button><button type="button" class="danger" onclick="deleteResult('${r.id}')">Delete</button></td>`;
+        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td><button type="button" class="telegram" onclick="announceSingleExamResultToTelegram('${r.id}')">Telegram</button><button type="button" onclick="selectStudentForResultChart('${r.username}')">Chart</button><button type="button" onclick="viewResult('${r.id}')">View</button><button type="button" onclick="downloadResult('${r.id}')">Download</button><button type="button" class="danger" onclick="deleteResult('${r.id}')">Delete</button></td>`;
         tbody.appendChild(tr);
     });
     renderSummary100(results);
+    renderAdminResultCharts(wholeResults, results);
 }
+
+function selectStudentForResultChart(username) {
+    const sel = document.getElementById("resFilterStudent");
+    if (sel) {
+        sel.value = username;
+        loadResults();
+    }
+}
+
 function getSummary100Rows(results) {
     const map = new Map();
     results.forEach(r => {
@@ -1872,15 +1935,202 @@ function getSummary100Rows(results) {
         return Object.assign({}, it, { outOf100 });
     });
 }
+
 function renderSummary100(results) {
     const tbody = document.querySelector("#summary100Table tbody"); if (!tbody) return;
     tbody.innerHTML = "";
     const rows = getSummary100Rows(results);
     rows.forEach((r, idx) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.tests}</td><td>${r.rawScore}</td><td>${r.rawTotal}</td><td><b>${r.outOf100} / 100</b></td>`;
+        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.tests}</td><td>${r.rawScore}</td><td>${r.rawTotal}</td><td><b>${r.outOf100} / 100</b></td><td><button type="button" class="telegram" onclick="announceStudentSubjectToTelegram('${r.username}','${r.subject.replace(/'/g, "\'")}')">Announce</button></td>`;
         tbody.appendChild(tr);
     });
+}
+
+function announceSingleExamResultToTelegram(resultId) {
+    const all = JSON.parse(localStorage.getItem("wgss_results") || "[]");
+    const r = all.find(x => x.id === resultId);
+    if (!r) return;
+    const msg = `📊 *WOLKITE SECONDARY SCHOOL — EXAM RESULT*\n\n` +
+                `👤 *Student:* ${r.name} (${r.username})\n` +
+                `🎓 *Grade & Section:* Grade ${r.grade} ${r.section || ""}\n` +
+                `📘 *Subject:* ${r.subject}\n` +
+                `✅ *Exam Score:* ${r.score} / ${r.total} (*${r.percent}%*)\n` +
+                `📅 *Date:* ${new Date().toLocaleString()}`;
+    document.getElementById("announceText").value = msg;
+    document.getElementById("announceStatus").textContent = "";
+    document.getElementById("announceModal").classList.remove("hidden");
+}
+
+function announceStudentSubjectToTelegram(username, subject) {
+    const all = JSON.parse(localStorage.getItem("wgss_results") || "[]").filter(r => r.username === username && r.subject === subject);
+    if (!all.length) return;
+    const r0 = all[0];
+    const totalRaw = all.reduce((s, x) => s + Number(x.score || 0), 0);
+    const totalMax = all.reduce((s, x) => s + Number(x.total || 0), 0);
+    const out100 = totalMax > 0 ? ((totalRaw / totalMax) * 100).toFixed(1) : "0.0";
+    const breakdown = all.map((x, i) => `  • Exam ${i + 1}: ${x.score}/${x.total} (${x.percent}%)`).join("\n");
+    const msg = `🏆 *WOLKITE SECONDARY SCHOOL — SUBJECT RESULT SUMMARY*\n\n` +
+                `👤 *Student:* ${r0.name} (${r0.username})\n` +
+                `🎓 *Grade & Section:* Grade ${r0.grade} ${r0.section || ""}\n` +
+                `📘 *Subject:* ${subject}\n` +
+                `${breakdown}\n` +
+                `📈 *Total Subject Score:* ${totalRaw} / ${totalMax} (*${out100} / 100*)\n` +
+                `📅 *Posted:* ${new Date().toLocaleString()}`;
+    document.getElementById("announceText").value = msg;
+    document.getElementById("announceStatus").textContent = "";
+    document.getElementById("announceModal").classList.remove("hidden");
+}
+
+function announceFilteredResultsToTelegram(mode) {
+    const results = getFilteredResults(false);
+    if (!results.length) {
+        alert("No results match the current filter to announce.");
+        return;
+    }
+    const g = document.getElementById("resFilterGrade").value;
+    const sec = document.getElementById("resFilterSection").value.trim().toUpperCase();
+    const sub = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("resFilterSubject").value;
+    const headerInfo = `Grade: ${g === "ALL" ? "All" : g} | Section: ${sec || "ALL"} | Subject: ${sub}`;
+    let bodyLines = "";
+    if (mode === "subject") {
+        const rows = getSummary100Rows(results);
+        bodyLines = rows.map((r, i) => `${i + 1}. *${r.name}* (${r.username}) — *${r.subject}*: ${r.rawScore}/${r.rawTotal} (*${r.outOf100}/100*)`).join("\n");
+    } else {
+        bodyLines = results.map((r, i) => `${i + 1}. *${r.name}* (${r.username}) — *${r.subject}*: ${r.score}/${r.total} (*${r.percent}%*)`).join("\n");
+    }
+    const titleLabel = mode === "subject" ? "SUBJECT 100-MARK RESULTS" : "EXAM RESULTS ANNOUNCEMENT";
+    const fullMsg = `📢 *WOLKITE SECONDARY SCHOOL — ${titleLabel}*\n📌 ${headerInfo}\n\n${bodyLines}\n\n📅 ${new Date().toLocaleString()}`;
+
+    if (mode === "direct_bot") {
+        const token = localStorage.getItem("wgss_tg_bot_token") || "";
+        const chatId = localStorage.getItem("wgss_tg_chat_id") || "";
+        const st = document.getElementById("resTelegramPostStatus");
+        if (!token || !chatId) {
+            st.style.color = "red";
+            st.textContent = "Configure Telegram Bot Token & Channel Chat ID in System & Passwords first.";
+            return;
+        }
+        st.style.color = "#1a3d8f";
+        st.textContent = "Posting results to Telegram Bot channel...";
+        fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: chatId, text: fullMsg, parse_mode: "Markdown" })
+        }).then(r => r.json()).then(d => {
+            if (d.ok) {
+                st.style.color = "green";
+                st.textContent = "Results announced to Telegram channel successfully!";
+            } else {
+                st.style.color = "red";
+                st.textContent = "Telegram error: " + (d.description || "Failed");
+            }
+        }).catch(() => {
+            st.style.color = "red";
+            st.textContent = "Network error posting to Telegram.";
+        });
+        return;
+    }
+
+    document.getElementById("announceText").value = fullMsg;
+    document.getElementById("announceStatus").textContent = "";
+    document.getElementById("announceModal").classList.remove("hidden");
+}
+
+function renderAdminResultCharts(wholeResults, filteredResults) {
+    if (typeof Chart === "undefined") return;
+    const subMap = new Map();
+    wholeResults.forEach(r => {
+        if (!subMap.has(r.subject)) subMap.set(r.subject, { raw: 0, max: 0, count: 0 });
+        const item = subMap.get(r.subject);
+        item.raw += Number(r.score || 0);
+        item.max += Number(r.total || 0);
+        item.count += 1;
+    });
+    const labels1 = Array.from(subMap.keys());
+    const data1 = labels1.map(s => {
+        const it = subMap.get(s);
+        return it.max > 0 ? Number(((it.raw / it.max) * 100).toFixed(1)) : 0;
+    });
+    const ctx1 = document.getElementById("adminWholeChart");
+    if (ctx1) {
+        if (adminWholeChartInst) adminWholeChartInst.destroy();
+        adminWholeChartInst = new Chart(ctx1, {
+            type: "bar",
+            data: {
+                labels: labels1.length ? labels1 : ["No Data"],
+                datasets: [{
+                    label: "Class Average (%)",
+                    data: labels1.length ? data1 : [0],
+                    backgroundColor: ["#1a3d8f", "#0284c7", "#16a34a", "#d97706", "#7c3aed", "#dc2626"],
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: { y: { beginAtZero: true, max: 100 } },
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+
+    const selectedStu = document.getElementById("resFilterStudent") ? document.getElementById("resFilterStudent").value : "ALL";
+    const title2 = document.getElementById("studentChartTitle");
+    const ctx2 = document.getElementById("adminStudentChart");
+    if (ctx2) {
+        if (adminStudentChartInst) adminStudentChartInst.destroy();
+        if (selectedStu !== "ALL") {
+            const stuRecs = filteredResults;
+            if (title2) title2.textContent = `Student Performance: ${stuRecs[0] ? stuRecs[0].name : selectedStu} (%)`;
+            adminStudentChartInst = new Chart(ctx2, {
+                type: "line",
+                data: {
+                    labels: stuRecs.map((r, i) => `${r.subject} (Exam #${i + 1})`),
+                    datasets: [{
+                        label: "Score (%)",
+                        data: stuRecs.map(r => Number(r.percent || 0)),
+                        borderColor: "#16a34a",
+                        backgroundColor: "rgba(22, 163, 74, 0.15)",
+                        fill: true,
+                        tension: 0.25,
+                        pointRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: { y: { beginAtZero: true, max: 100 } }
+                }
+            });
+        } else {
+            if (title2) title2.textContent = "Each Student Overall Average (%) — Click 'Chart' on a Student for Detail";
+            const stuMap = new Map();
+            filteredResults.forEach(r => {
+                if (!stuMap.has(r.username)) stuMap.set(r.username, { name: r.name, raw: 0, max: 0 });
+                const it = stuMap.get(r.username);
+                it.raw += Number(r.score || 0);
+                it.max += Number(r.total || 0);
+            });
+            const stuLabels = Array.from(stuMap.values()).map(s => s.name);
+            const stuVals = Array.from(stuMap.values()).map(s => s.max > 0 ? Number(((s.raw / s.max) * 100).toFixed(1)) : 0);
+            adminStudentChartInst = new Chart(ctx2, {
+                type: "bar",
+                data: {
+                    labels: stuLabels.length ? stuLabels : ["No Data"],
+                    datasets: [{
+                        label: "Student Overall (%)",
+                        data: stuLabels.length ? stuVals : [0],
+                        backgroundColor: "#16a34a",
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: { y: { beginAtZero: true, max: 100 } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+    }
 }
 function viewResult(id) { const r = JSON.parse(localStorage.getItem("wgss_results") || "[]").find(x => x.id === id); if (!r) return; let text = `RESULT ID: ${r.id}\nName: ${r.name}\nScore: ${r.score}/${r.total} (${r.percent}%)\n\n`; r.questions.forEach((q, i) => { text += `Q${i+1}: ${q.question}\nCorrect: ${q.correct} | Student: ${r.answers[i]}\n\n`; }); document.getElementById("resultBox").textContent = text; }
 function downloadResult(id) { const r = JSON.parse(localStorage.getItem("wgss_results") || "[]").find(x => x.id === id); if (!r) return; let text = `Name: ${r.name}\nScore: ${r.score}/${r.total}\n`; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = `${r.username}_${r.subject}_result.txt`; a.click(); }
