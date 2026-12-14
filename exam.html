@@ -82,14 +82,9 @@ button.success { background:#16a34a; }
                 <input type="file" id="loadEncryptedPkgFile" accept=".wgss" style="display:none;" onchange="importEncryptedWgssFromFile(event)">
                 <button type="button" class="secondary" style="padding:4px 8px; font-size:11px;" onclick="document.getElementById('loadEncryptedPkgFile').click()">Load Encrypted Exam (.wgss)</button>
                 <button type="button" class="secondary" style="padding:4px 8px; font-size:11px;" onclick="pullExamDataFromCloud(true)">Sync Exams</button>
-                <button type="button" class="secondary" style="padding:4px 8px; font-size:11px;" onclick="toggleCloudUrlBox()">Cloud URL</button>
             </div>
         </div>
         <div id="encryptedPkgLoadStatus" style="color:#1a3d8f; margin-top:4px; font-size:11px;"></div>
-        <div id="examCloudUrlBox" class="hidden" style="margin-top:8px;">
-            <input type="text" id="examCloudUrlInput" placeholder="Paste Google Apps Script Web App URL..." style="margin-bottom:4px;">
-            <button type="button" class="success" style="padding:4px 10px; font-size:11px;" onclick="saveExamCloudUrl()">Save & Sync</button>
-        </div>
     </div>
     <p id="loginError"></p>
 
@@ -275,18 +270,6 @@ function getExamCloudUrl() {
     if (stored) return stored;
     localStorage.setItem("wgss_gmail_sync_url", DEFAULT_GMAIL_SYNC_URL);
     return DEFAULT_GMAIL_SYNC_URL;
-}
-function toggleCloudUrlBox() {
-    const box = document.getElementById("examCloudUrlBox");
-    box.classList.toggle("hidden");
-    const inp = document.getElementById("examCloudUrlInput");
-    if (inp) inp.value = getExamCloudUrl();
-}
-function saveExamCloudUrl() {
-    const url = (document.getElementById("examCloudUrlInput").value || "").trim();
-    localStorage.setItem("wgss_gmail_sync_url", url);
-    document.getElementById("examCloudUrlBox").classList.add("hidden");
-    pullExamDataFromCloud(true);
 }
 function restoreStudentPhotosToDB(photoMap) {
     if (!photoMap || typeof photoMap !== "object") return Promise.resolve();
