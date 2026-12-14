@@ -1062,9 +1062,88 @@ function copyAnnouncementText() {
         document.getElementById("announceStatus").textContent = "Announcement copied! You can paste it into Telegram, WhatsApp, or Facebook.";
     });
 }
+
+function normalizeBotToken(rawToken) {
+    let t = String(rawToken || "").trim();
+    if (!t) return { token: "" };
+    if (/^https?:\/\//i.test(t) || /t\.me\//i.test(t)) {
+        return { error: "Enter the HTTP API token from @BotFather (digits:secret), not a t.me link." };
+    }
+    if (t.toLowerCase().startsWith("bot") && t.indexOf(":") > 3) {
+        t = t.slice(3).trim();
+    }
+    if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(t)) {
+        return { error: "Bot token format looks invalid. Paste the exact token from @BotFather." };
+    }
+    return { token: t };
+}
+function normalizeChatId(rawChat) {
+    let c = String(rawChat || "").trim();
+    if (!c) return { chatId: "" };
+    const m = c.match(/(?:https?:\/\/)?t\.me\/([A-Za-z0-9_]+)/i);
+    if (m && m[1]) c = "@" + m[1];
+    if (c.toLowerCase().endsWith("bot") && !c.startsWith("-")) {
+        return { error: "That looks like a bot username ('" + c + "'). Use a channel/group ID (-100...) or @channel." };
+    }
+    return { chatId: c };
+}
+async function deliverTelegramMessage(chatId, messageText) {
+    const cleanChat = String(chatId || "").trim();
+    const text = String(messageText || "").trim();
+    const token = (localStorage.getItem("wgss_tg_bot_token") || "").trim();
+    const scriptUrl = getAdminSyncUrl();
+    if (!cleanChat) return { ok: false, error: "Enter a Telegram Channel / Group Chat ID first." };
+    if (!text) return { ok: false, error: "Message text cannot be empty." };
+    if (scriptUrl) {
+        try {
+            const r = await fetch(scriptUrl, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "sendTelegramAlert", chatId: cleanChat, message: text })
+            });
+            const d = await r.json();
+            if (d && d.ok) return { ok: true, via: "Apps Script" };
+            if (d && d.error) return { ok: false, error: d.error };
+        } catch (err) {
+            if (!token) return { ok: false, error: "Network error reaching Web App: " + (err && err.message ? err.message : String(err)) };
+        }
+    }
+    if (!token) return { ok: false, error: "Telegram Bot Token is not configured." };
+    try {
+        const tgR = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: cleanChat, text: text, parse_mode: "Markdown" })
+        });
+        const tgD = await tgR.json();
+        if (tgD && tgD.ok) return { ok: true, via: "Telegram API" };
+        return { ok: false, error: (tgD && tgD.description) || "Telegram rejected message." };
+    } catch (err) {
+        return { ok: false, error: "Network error sending to Telegram: " + (err && err.message ? err.message : String(err)) };
+    }
+}
+
 function saveTelegramSettings() {
-    localStorage.setItem("wgss_tg_bot_token", document.getElementById("tgBotToken").value.trim());
-    localStorage.setItem("wgss_tg_chat_id", document.getElementById("tgChatId").value.trim());
+    const rawTok = document.getElementById("tgBotToken").value.trim();
+    const rawChat = document.getElementById("tgChatId").value.trim();
+    if (!rawTok) {
+        localStorage.setItem("wgss_tg_bot_token", "");
+        localStorage.setItem("wgss_tg_chat_id", rawChat);
+        setStatus("tgSettingsStatus", "Cleared Telegram Bot Token.", false);
+        return;
+    }
+    const tokRes = normalizeBotToken(rawTok);
+    if (tokRes.error) { setStatus("tgSettingsStatus", tokRes.error, true); return; }
+    let finalChat = "";
+    if (rawChat) {
+        const chatRes = normalizeChatId(rawChat);
+        if (chatRes.error) { setStatus("tgSettingsStatus", chatRes.error, true); return; }
+        finalChat = chatRes.chatId;
+    }
+    localStorage.setItem("wgss_tg_bot_token", tokRes.token);
+    localStorage.setItem("wgss_tg_chat_id", finalChat);
+    document.getElementById("tgBotToken").value = tokRes.token;
+    document.getElementById("tgChatId").value = finalChat;
     setStatus("tgSettingsStatus", "Telegram Bot settings saved.", false);
 }
 function loadTelegramSettings() {
@@ -1073,25 +1152,19 @@ function loadTelegramSettings() {
     if (document.getElementById("tgBotToken")) document.getElementById("tgBotToken").value = t;
     if (document.getElementById("tgChatId")) document.getElementById("tgChatId").value = c;
 }
-function sendToTelegramBot() {
-    const token = localStorage.getItem("wgss_tg_bot_token") || "";
+async function sendToTelegramBot() {
     const chatId = localStorage.getItem("wgss_tg_chat_id") || "";
     const text = document.getElementById("announceText").value;
     const st = document.getElementById("announceStatus");
-    if (!token || !chatId) {
+    if (!chatId) {
         st.style.color = "red";
-        st.textContent = "Configure Telegram Bot Token & Chat ID in System & Passwords first, or use 'Share via Telegram App'.";
+        st.textContent = "Configure Telegram Channel / Group Chat ID in System & Passwords first, or use 'Share via Telegram App'.";
         return;
     }
     st.style.color = "#1a3d8f"; st.textContent = "Sending to Telegram...";
-    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: text, parse_mode: "Markdown" })
-    }).then(r => r.json()).then(d => {
-        if (d.ok) { st.style.color = "green"; st.textContent = "Sent to Telegram channel/group!"; }
-        else { st.style.color = "red"; st.textContent = "Telegram error: " + (d.description || "Failed"); }
-    }).catch(() => { st.style.color = "red"; st.textContent = "Network error sending to Telegram."; });
+    const res = await deliverTelegramMessage(chatId, text);
+    if (res.ok) { st.style.color = "green"; st.textContent = "Sent to Telegram via " + res.via + "!"; }
+    else { st.style.color = "red"; st.textContent = res.error; }
 }
 
 /* ---------------- EXAM SCHEDULES & RE-ENTRY ---------------- */
@@ -1942,7 +2015,7 @@ function renderSummary100(results) {
     const rows = getSummary100Rows(results);
     rows.forEach((r, idx) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.tests}</td><td>${r.rawScore}</td><td>${r.rawTotal}</td><td><b>${r.outOf100} / 100</b></td><td><button type="button" class="telegram" onclick="announceStudentSubjectToTelegram('${r.username}','${r.subject.replace(/'/g, "\'")}')">Announce</button></td>`;
+        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.tests}</td><td>${r.rawScore}</td><td>${r.rawTotal}</td><td><b>${r.outOf100} / 100</b></td><td><button type="button" class="telegram" onclick="announceStudentSubjectToTelegram('${r.username}','${r.subject.replace(/'/g, "\\'")}')">Announce</button></td>`;
         tbody.appendChild(tr);
     });
 }
