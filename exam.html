@@ -653,7 +653,7 @@ async function studentLogin() {
                 const sKey = getStateStorageKey(stu.username, m);
                 const exSaved = JSON.parse(localStorage.getItem(sKey) || "null");
                 const tag = exSaved ? " [Saved - Resume]" : "";
-                o.textContent = `${m.subject} (Grade ${m.grade} ${m.section || "ALL"} - ${m.duration}m)${tag}`;
+                o.textContent = `${m.title || (m.subject + " Exam")} — ${m.subject} (Grade ${m.grade} ${m.section || "ALL"} - ${m.duration}m)${tag}`;
                 sel.appendChild(o);
             });
             selField.classList.remove("hidden");
@@ -694,9 +694,11 @@ function studentLogoutSaveProgress() {
 }
 
 function hasAlreadySubmitted(username, subject, scheduleId) {
-    return JSON.parse(localStorage.getItem("wgss_results") || "[]").some(
-        r => r.username === username && r.subject === subject && (!scheduleId || !r.scheduleId || r.scheduleId === scheduleId)
-    );
+    return JSON.parse(localStorage.getItem("wgss_results") || "[]").some(r => {
+        if (r.username !== username) return false;
+        if (scheduleId && r.scheduleId) return r.scheduleId === scheduleId;
+        return r.subject === subject;
+    });
 }
 
 function startExam() {
@@ -708,7 +710,7 @@ function startExam() {
     document.getElementById("flagPanel").classList.remove("hidden");
     document.getElementById("studentLogoutBtn").classList.remove("hidden");
     document.getElementById("fullscreenToggleBtn").classList.remove("hidden");
-    document.getElementById("examHeading").textContent = `${activeSchedule.subject} Exam (Grade ${activeSchedule.grade})`;
+    document.getElementById("examHeading").textContent = `${activeSchedule.title || (activeSchedule.subject + " Exam")} — ${activeSchedule.subject} (Grade ${activeSchedule.grade})`;
     loadStudentPhoto(currentStudent.photoId).then(photo => {
         if (photo) { const pImg = document.getElementById("profilePhoto"); pImg.src = photo; pImg.style.display = "block"; }
     });
@@ -769,11 +771,15 @@ function buildExamQuestions() {
         return;
     }
     const stuGroup = (currentStudent && currentStudent.group) ? currentStudent.group : "ALL";
+    const schedSet = String((activeSchedule && activeSchedule.testSet) || "ALL").trim().toUpperCase();
     const all = questions.filter(q => {
         if (String(q.grade) !== String(activeSchedule.grade) || q.subject !== activeSchedule.subject) return false;
         const qGrp = q.group || "ALL";
-        if (stuGroup === "ALL") return qGrp === "ALL";
-        return qGrp === "ALL" || qGrp === stuGroup;
+        const grpOk = (stuGroup === "ALL") ? (qGrp === "ALL") : (qGrp === "ALL" || qGrp === stuGroup);
+        if (!grpOk) return false;
+        const qSet = String(q.testSet || "ALL").trim().toUpperCase();
+        if (schedSet !== "ALL") return qSet === schedSet;
+        return true;
     });
     if (all.length === 0) {
         examQuestions = [];
@@ -882,7 +888,10 @@ function submitExam(e) {
     });
     const percent = total > 0 ? Math.round((score / total) * 100) : 0;
     const resultRecord = {
-        id: "R" + Date.now(), scheduleId: activeSchedule.id, username: currentStudent.username,
+        id: "R" + Date.now(), scheduleId: activeSchedule.id,
+        examTitle: activeSchedule.title || (activeSchedule.subject + " Exam"),
+        testSet: activeSchedule.testSet || "ALL",
+        username: currentStudent.username,
         name: currentStudent.first + " " + currentStudent.father, grade: currentStudent.grade,
         section: currentStudent.section || "", subject: activeSchedule.subject, score, total, percent,
         questions: examQuestions, answers

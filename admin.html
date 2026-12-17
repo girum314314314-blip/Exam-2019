@@ -88,6 +88,21 @@ th { background:#e5e7eb; }
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
+<datalist id="testSetSuggestions">
+    <option value="ALL">
+    <option value="Test 1">
+    <option value="Test 2">
+    <option value="Test 3">
+    <option value="Test 4">
+    <option value="Quiz 1">
+    <option value="Quiz 2">
+    <option value="Midterm">
+    <option value="Final">
+    <option value="Worksheet 1">
+    <option value="Worksheet 2">
+    <option value="Worksheet 3">
+    <option value="Worksheet 4">
+</datalist>
 <header>
     <div class="header-left">
         <img src="wolkite.jpeg" alt="Logo" onerror="this.style.display='none'">
@@ -241,6 +256,10 @@ th { background:#e5e7eb; }
                             <option value="C">Group C</option>
                         </select>
                     </div>
+                    <div class="field">
+                        <label>Test / Worksheet Set (Divide same subject into Test 1, Test 2, Worksheet 1, etc.)</label>
+                        <input type="text" id="qTestSet" list="testSetSuggestions" value="ALL" placeholder="e.g., Test 1, Test 2, Worksheet 1, or ALL">
+                    </div>
                     <div class="field"><label>Type</label><select id="qType"><option value="TF">True / False</option><option value="MC">Multiple Choice</option></select></div>
                     <div class="field"><label>Question Text</label><input type="text" id="qText"></div>
                     <div class="field">
@@ -271,7 +290,7 @@ th { background:#e5e7eb; }
                 </div>
                 <div style="flex:2; min-width:320px;">
                     <h3>My Questions</h3>
-                    <table id="questionsTable"><thead><tr><th>#</th><th>Grade</th><th>Subject</th><th>Group</th><th>Type</th><th>Question</th><th>Image</th><th>Correct</th><th>By</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                    <table id="questionsTable"><thead><tr><th>#</th><th>Grade</th><th>Subject</th><th>Group</th><th>Test Set</th><th>Type</th><th>Question</th><th>Image</th><th>Correct</th><th>By</th><th>Actions</th></tr></thead><tbody></tbody></table>
                     <button type="button" onclick="downloadQuestionsCSV()">Export My Questions (CSV)</button>
                     <input type="file" id="importQuestionsFile" accept=".csv" style="display:none;" onchange="importQuestionsCSV(event)">
                     <button type="button" onclick="document.getElementById('importQuestionsFile').click()">Import Questions (CSV)</button>
@@ -412,6 +431,7 @@ th { background:#e5e7eb; }
                     <div class="field"><label>Exam Grade</label><select id="examGrade"><option value="">Select</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select></div>
                     <div class="field"><label>Classroom / Section (Blank = All Sections, or e.g. 10A)</label><input type="text" id="examSection" placeholder="ALL or 10A"></div>
                     <div class="field"><label>Exam Subject</label><select id="examSubject"></select></div>
+                    <div class="field"><label>Test / Worksheet Name (e.g., Test 1, Test 2, Quiz 1, Worksheet 1)</label><input type="text" id="examTitle" list="testSetSuggestions" placeholder="e.g., Test 1 (leave blank for default)"></div>
                     <div class="field"><label>Exam Duration (minutes)</label><input type="number" id="examDuration" min="1" value="40"></div>
                     <div class="field"><label>Schedule Mode (Computer Date & Time)</label><select id="examScheduleMode" onchange="toggleScheduleFields()"><option value="manual">Manual Active Toggle</option><option value="window">Computer Date & Time Window</option></select></div>
                     <div id="scheduleWindowFields" class="hidden">
@@ -425,7 +445,7 @@ th { background:#e5e7eb; }
                 </div>
                 <div style="flex:2; min-width:340px;" class="card-box">
                     <h3 style="margin-top:0;">Exam Sessions (Multiple Subjects / Classrooms Supported)</h3>
-                    <table id="examSchedulesTable"><thead><tr><th>#</th><th>Grade</th><th>Classroom</th><th>Subject</th><th>Duration</th><th>Date/Time Window</th><th>Live Status</th><th>Owner</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                    <table id="examSchedulesTable"><thead><tr><th>#</th><th>Grade</th><th>Classroom</th><th>Subject</th><th>Test / Title</th><th>Duration</th><th>Date/Time Window</th><th>Live Status</th><th>Owner</th><th>Actions</th></tr></thead><tbody></tbody></table>
                     <hr style="margin:20px 0;">
                     <h3>Extra Time Control (Per Exam or Specific Student)</h3>
                     <div class="field"><label>Target Exam Session</label><select id="extraTimeTarget"></select></div>
@@ -505,7 +525,7 @@ th { background:#e5e7eb; }
 
             <div class="card-box">
                 <h3 style="margin-top:0;">Individual Test Results</h3>
-                <table id="resultsTable" style="margin-top:10px;"><thead><tr><th>#</th><th>Username</th><th>Name</th><th>Grade</th><th>Section</th><th>Subject</th><th>Score</th><th>Percent</th><th>Actions</th></tr></thead><tbody></tbody></table>
+                <table id="resultsTable" style="margin-top:10px;"><thead><tr><th>#</th><th>Username</th><th>Name</th><th>Grade</th><th>Section</th><th>Subject</th><th>Test / Title</th><th>Score</th><th>Percent</th><th>Actions</th></tr></thead><tbody></tbody></table>
                 <div id="resultBox"></div>
             </div>
 
@@ -1040,12 +1060,19 @@ function initSubjectDropdowns() {
 }
 
 /* ---------------- SOCIAL MEDIA / TELEGRAM ANNOUNCEMENT ---------------- */
+function getStudentExamShareUrl() {
+    const baseEl = document.getElementById("githubPagesBaseUrl");
+    const base = (baseEl && baseEl.value ? baseEl.value : "https://girum314314314-blip.github.io/Exam-2019/exam.html").trim();
+    return base || "https://girum314314314-blip.github.io/Exam-2019/exam.html";
+}
 function openAnnounceModal(type, title, grade, section, subject, extraInfo) {
+    const examLink = getStudentExamShareUrl();
     const msg = `📢 *WOLKITE SECONDARY SCHOOL (WGSS) ANNOUNCEMENT*\n\n` +
                 `📌 *Type:* ${type}\n` +
                 `📝 *Title / Subject:* ${title} (${subject})\n` +
                 `🎓 *Grade & Section:* Grade ${grade} | Section: ${section || "ALL"}\n` +
                 `ℹ️ *Details:* ${extraInfo || "Please log in to the student portal to access it."}\n` +
+                `🔗 *Student Exam Portal:* ${examLink}\n` +
                 `📅 *Posted:* ${new Date().toLocaleString()}`;
     document.getElementById("announceText").value = msg;
     document.getElementById("announceStatus").textContent = "";
@@ -1053,8 +1080,9 @@ function openAnnounceModal(type, title, grade, section, subject, extraInfo) {
 }
 function closeAnnounceModal() { document.getElementById("announceModal").classList.add("hidden"); }
 function shareToTelegramWeb() {
+    const shareUrl = getStudentExamShareUrl();
     const text = encodeURIComponent(document.getElementById("announceText").value);
-    window.open(`https://t.me/share/url?url=${encodeURIComponent(window.location.href)}&text=${text}`, "_blank");
+    window.open(`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${text}`, "_blank");
 }
 function copyAnnouncementText() {
     navigator.clipboard.writeText(document.getElementById("announceText").value).then(() => {
@@ -1231,7 +1259,7 @@ function populateManualReentryDropdowns() {
             if (currentRole === "teacher" && currentTeacher && sc.subject !== currentTeacher.subject && sc.createdBy !== currentTeacher.username) return;
             const o = document.createElement("option");
             o.value = sc.id;
-            o.textContent = `${sc.subject} (Grade ${sc.grade} ${sc.section || "ALL"})`;
+            o.textContent = `${sc.title || sc.subject + " Exam"} — ${sc.subject} (Grade ${sc.grade} ${sc.section || "ALL"})`;
             schSel.appendChild(o);
         });
     }
@@ -1719,13 +1747,14 @@ function renderQuestions() {
         if (!canTeacherAccessQuestion(q)) return;
         const tr = document.createElement("tr");
         const imgBadge = (q.imageId || q.optAImgId || q.optBImgId || q.optCImgId || q.optDImgId) ? '<span class="badge active">Yes</span>' : 'No';
-        tr.innerHTML = `<td>${idx + 1}</td><td>${q.grade}</td><td>${q.subject}</td><td>${q.group || "ALL"}</td><td>${q.type}</td><td>${q.question}</td><td>${imgBadge}</td><td>${q.correct}</td><td>${q.addedBy || "Admin"}</td><td><button type="button" onclick="editQuestion(${idx})">Edit</button><button type="button" class="danger" onclick="deleteQuestion(${idx})">Delete</button></td>`;
+        tr.innerHTML = `<td>${idx + 1}</td><td>${q.grade}</td><td>${q.subject}</td><td>${q.group || "ALL"}</td><td>${q.testSet || "ALL"}</td><td>${q.type}</td><td>${q.question}</td><td>${imgBadge}</td><td>${q.correct}</td><td>${q.addedBy || "Admin"}</td><td><button type="button" onclick="editQuestion(${idx})">Edit</button><button type="button" class="danger" onclick="deleteQuestion(${idx})">Delete</button></td>`;
         tbody.appendChild(tr);
     });
 }
 function saveQuestion() {
     const grade = document.getElementById("qGrade").value, subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("qSubject").value;
     const group = document.getElementById("qGroup").value || "ALL";
+    const testSet = (document.getElementById("qTestSet").value || "ALL").trim() || "ALL";
     const type = document.getElementById("qType").value, text = document.getElementById("qText").value.trim(), correct = document.getElementById("qCorrect").value;
     if (editingQuestionId !== null && !canTeacherAccessQuestion(questions[editingQuestionId])) { setStatus("questionStatus", "You can only edit your own questions.", true); return; }
     let A = "", B = "", C = "", D = "", optAImgId = null, optBImgId = null, optCImgId = null, optDImgId = null;
@@ -1743,10 +1772,10 @@ function saveQuestion() {
     if (currentQImageData) { imageId = "QIMG_" + Date.now(); savePhotoToDB(imageId, currentQImageData); } else if (editingQuestionId !== null && questions[editingQuestionId].imageId) imageId = questions[editingQuestionId].imageId;
     const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
     if (editingQuestionId !== null) {
-        const q = questions[editingQuestionId]; q.grade = grade; q.subject = subject; q.group = group; q.type = type; q.question = text; q.correct = correct;
+        const q = questions[editingQuestionId]; q.grade = grade; q.subject = subject; q.group = group; q.testSet = testSet; q.type = type; q.question = text; q.correct = correct;
         q.A = A; q.B = B; q.C = C; q.D = D; q.imageId = imageId; q.optAImgId = optAImgId; q.optBImgId = optBImgId; q.optCImgId = optCImgId; q.optDImgId = optDImgId;
     } else {
-        questions.push({ grade, subject, group, type, question:text, correct, A,B,C,D, imageId, optAImgId, optBImgId, optCImgId, optDImgId, addedBy });
+        questions.push({ grade, subject, group, testSet, type, question:text, correct, A,B,C,D, imageId, optAImgId, optBImgId, optCImgId, optDImgId, addedBy });
     }
     saveQuestions(); renderQuestions(); clearQuestionForm();
 }
@@ -1754,6 +1783,7 @@ function editQuestion(idx) {
     const q = questions[idx]; if (!q || !canTeacherAccessQuestion(q)) { alert("You can only edit your own questions."); return; }
     editingQuestionId = idx; document.getElementById("qGrade").value = q.grade; document.getElementById("qSubject").value = q.subject;
     document.getElementById("qGroup").value = q.group || "ALL";
+    document.getElementById("qTestSet").value = q.testSet || "ALL";
     document.getElementById("qType").value = q.type; document.getElementById("qText").value = q.question; document.getElementById("qCorrect").value = q.correct;
     ["A","B","C","D"].forEach(opt => clearOptionImage(opt));
     if (q.type === "MC") {
@@ -1765,6 +1795,7 @@ function editQuestion(idx) {
 function deleteQuestion(idx) { const q = questions[idx]; if (!q || !canTeacherAccessQuestion(q)) { alert("You can only delete your own questions."); return; } if (!confirm("Delete this question?")) return; questions.splice(idx, 1); saveQuestions(); renderQuestions(); }
 function clearQuestionForm() {
     editingQuestionId = null; document.getElementById("qGrade").value = ""; document.getElementById("qGroup").value = "ALL";
+    document.getElementById("qTestSet").value = "ALL";
     if (subjects.length > 0) document.getElementById("qSubject").value = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : subjects[0];
     document.getElementById("qType").value = "TF"; document.getElementById("qText").value = ""; ["qA","qB","qC","qD","qCorrect"].forEach(id => document.getElementById(id).value = "");
     document.getElementById("mcOptions").classList.add("hidden"); clearQuestionImage(); ["A","B","C","D"].forEach(opt => clearOptionImage(opt));
@@ -1793,6 +1824,7 @@ function runOCR(src) { if (typeof Tesseract === "undefined") return; Tesseract.r
 function parseExtractedText() {
     const grade = document.getElementById("qGrade").value, subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("qSubject").value;
     const group = document.getElementById("qGroup").value || "ALL";
+    const testSet = (document.getElementById("qTestSet").value || "ALL").trim() || "ALL";
     if (!grade || !subject) { alert("Select Grade and Subject first."); return; }
     const raw = document.getElementById("extractedTextBox").value.trim(); if (!raw) return;
     const blocks = raw.split(/(?=(?:Q?\d+[\.\)]\s))/i).map(b => b.trim()).filter(b => b);
@@ -1808,14 +1840,14 @@ function parseExtractedText() {
             else if (/^(?:Answer|Ans|Correct)\s*[:\-]\s*/i.test(line)) { correct = line.replace(/^(?:Answer|Ans|Correct)\s*[:\-]\s*/i, "").trim().toUpperCase(); if (correct === "TRUE") correct = "T"; if (correct === "FALSE") correct = "F"; }
         });
         const type = (A && B) ? "MC" : "TF"; if (!correct) correct = (type === "TF") ? "T" : "A";
-        if (qText) questions.push({ grade, subject, group, type, question: qText, correct, A, B, C, D, imageId: null, addedBy });
+        if (qText) questions.push({ grade, subject, group, testSet, type, question: qText, correct, A, B, C, D, imageId: null, addedBy });
     });
     saveQuestions(); renderQuestions(); document.getElementById("extractedTextBox").value = "";
 }
 function downloadQuestionsCSV() {
     const mine = questions.filter(canTeacherAccessQuestion); if (!mine.length) return;
-    let csv = "Grade,Subject,Group,Type,Question,Correct,A,B,C,D\n";
-    mine.forEach(q => { csv += [q.grade, q.subject, q.group || "ALL", q.type, q.question, q.correct, q.A || "", q.B || "", q.C || "", q.D || ""].map(v => `"${(v || "").replace(/"/g, '""')}"`).join(",") + "\n"; });
+    let csv = "Grade,Subject,Group,TestSet,Type,Question,Correct,A,B,C,D\n";
+    mine.forEach(q => { csv += [q.grade, q.subject, q.group || "ALL", q.testSet || "ALL", q.type, q.question, q.correct, q.A || "", q.B || "", q.C || "", q.D || ""].map(v => `"${(v || "").replace(/"/g, '""')}"`).join(",") + "\n"; });
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "questions.csv"; a.click();
 }
 function importQuestionsCSV(event) {
@@ -1842,6 +1874,9 @@ function canManageSchedule(sched) { if (currentRole === "admin") return true; if
 function saveExamSchedule() {
     const grade = document.getElementById("examGrade").value, section = document.getElementById("examSection").value.trim().toUpperCase() || "ALL";
     const subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("examSubject").value;
+    const rawTitle = (document.getElementById("examTitle").value || "").trim();
+    const title = rawTitle || (subject + " Exam");
+    const testSet = rawTitle || "ALL";
     const duration = parseInt(document.getElementById("examDuration").value || "0", 10), scheduleMode = document.getElementById("examScheduleMode").value;
     const startAt = document.getElementById("examStartAt").value, endAt = document.getElementById("examEndAt").value, active = document.getElementById("examActive").value === "true";
     if (!grade || !subject || !duration) { setStatus("examStatus", "Grade, subject and duration are required.", true); return; }
@@ -1849,18 +1884,19 @@ function saveExamSchedule() {
     const owner = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
     if (editingScheduleId) {
         const sc = examSchedules.find(x => x.id === editingScheduleId); if (!sc || !canManageSchedule(sc)) return;
-        sc.grade = grade; sc.section = section; sc.subject = subject; sc.duration = duration; sc.scheduleMode = scheduleMode; sc.startAt = startAt; sc.endAt = endAt; sc.active = active;
+        sc.grade = grade; sc.section = section; sc.subject = subject; sc.title = title; sc.testSet = testSet; sc.duration = duration; sc.scheduleMode = scheduleMode; sc.startAt = startAt; sc.endAt = endAt; sc.active = active;
     } else {
-        examSchedules.push({ id: "EX_" + Date.now(), grade, section, subject, duration, scheduleMode, startAt, endAt, active, createdBy: owner });
+        examSchedules.push({ id: "EX_" + Date.now(), grade, section, subject, title, testSet, duration, scheduleMode, startAt, endAt, active, createdBy: owner });
     }
     saveExamSchedules(); renderExamSchedules();
-    if (active) openAnnounceModal("Exam Scheduled", `${subject} Exam`, grade, section, subject, `Duration: ${duration} minutes.`);
+    const winTxt = (scheduleMode === "window" && startAt) ? ` | Start: ${startAt.replace("T", " ")}` : "";
+    if (active) openAnnounceModal("Exam Scheduled", title, grade, section, subject, `Duration: ${duration} minutes.${winTxt}`);
     clearExamScheduleForm();
 }
 function editExamSchedule(id) {
     const sc = examSchedules.find(x => x.id === id); if (!sc || !canManageSchedule(sc)) return; editingScheduleId = id;
     document.getElementById("examGrade").value = sc.grade; document.getElementById("examSection").value = sc.section === "ALL" ? "" : sc.section;
-    document.getElementById("examSubject").value = sc.subject; document.getElementById("examDuration").value = sc.duration;
+    document.getElementById("examSubject").value = sc.subject; document.getElementById("examTitle").value = sc.testSet && sc.testSet !== "ALL" ? sc.testSet : (sc.title || ""); document.getElementById("examDuration").value = sc.duration;
     document.getElementById("examScheduleMode").value = sc.scheduleMode || "manual"; document.getElementById("examStartAt").value = sc.startAt || "";
     document.getElementById("examEndAt").value = sc.endAt || ""; document.getElementById("examActive").value = sc.active ? "true" : "false"; toggleScheduleFields();
 }
@@ -1869,7 +1905,7 @@ function deleteExamSchedule(id) { const sc = examSchedules.find(x => x.id === id
 function clearExamScheduleForm() {
     editingScheduleId = null; document.getElementById("examGrade").value = ""; document.getElementById("examSection").value = "";
     if (currentRole === "teacher" && currentTeacher) document.getElementById("examSubject").value = currentTeacher.subject; else if (subjects.length > 0) document.getElementById("examSubject").value = subjects[0];
-    document.getElementById("examDuration").value = 40; document.getElementById("examScheduleMode").value = "manual"; document.getElementById("examStartAt").value = ""; document.getElementById("examEndAt").value = ""; document.getElementById("examActive").value = "true"; toggleScheduleFields();
+    document.getElementById("examTitle").value = ""; document.getElementById("examDuration").value = 40; document.getElementById("examScheduleMode").value = "manual"; document.getElementById("examStartAt").value = ""; document.getElementById("examEndAt").value = ""; document.getElementById("examActive").value = "true"; toggleScheduleFields();
 }
 function renderExamSchedules() {
     const masterBox = document.getElementById("adminMasterExamBox"), teacherNotice = document.getElementById("teacherExamNoticeBox");
@@ -1886,9 +1922,10 @@ function renderExamSchedules() {
         if (currentRole === "teacher" && currentTeacher && sc.subject !== currentTeacher.subject && sc.createdBy !== currentTeacher.username) return;
         const winText = (sc.scheduleMode === "window") ? `${sc.startAt ? sc.startAt.replace("T", " ") : "Any"} → ${sc.endAt ? sc.endAt.replace("T", " ") : "Any"}` : "Manual";
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${idx + 1}</td><td>Grade ${sc.grade}</td><td>${sc.section || "ALL"}</td><td>${sc.subject}</td><td>${sc.duration} min</td><td style="font-size:11px;">${winText}</td><td>${getScheduleLiveBadge(sc)}</td><td>${sc.createdBy || "Admin"}</td><td><button type="button" class="telegram" onclick="openAnnounceModal('Exam','${sc.subject} Exam','${sc.grade}','${sc.section||"ALL"}','${sc.subject}','Duration: ${sc.duration} min')">Announce</button><button type="button" onclick="toggleExamScheduleActive('${sc.id}')">${sc.active ? "Deactivate" : "Activate"}</button><button type="button" onclick="editExamSchedule('${sc.id}')">Edit</button><button type="button" class="danger" onclick="deleteExamSchedule('${sc.id}')">Delete</button></td>`;
+        const dispTitle = (sc.title || (sc.subject + " Exam")).replace(/'/g, "\\'");
+        tr.innerHTML = `<td>${idx + 1}</td><td>Grade ${sc.grade}</td><td>${sc.section || "ALL"}</td><td>${sc.subject}</td><td><b>${sc.title || sc.subject + " Exam"}</b></td><td>${sc.duration} min</td><td style="font-size:11px;">${winText}</td><td>${getScheduleLiveBadge(sc)}</td><td>${sc.createdBy || "Admin"}</td><td><button type="button" class="telegram" onclick="openAnnounceModal('Exam','${dispTitle}','${sc.grade}','${sc.section||"ALL"}','${sc.subject}','Duration: ${sc.duration} min')">Announce</button><button type="button" onclick="toggleExamScheduleActive('${sc.id}')">${sc.active ? "Deactivate" : "Activate"}</button><button type="button" onclick="editExamSchedule('${sc.id}')">Edit</button><button type="button" class="danger" onclick="deleteExamSchedule('${sc.id}')">Delete</button></td>`;
         tbody.appendChild(tr);
-        if (extraSel) { const opt = document.createElement("option"); opt.value = sc.id; opt.textContent = `Grade ${sc.grade} (${sc.section || "ALL"}) - ${sc.subject}`; extraSel.appendChild(opt); }
+        if (extraSel) { const opt = document.createElement("option"); opt.value = sc.id; opt.textContent = `Grade ${sc.grade} (${sc.section || "ALL"}) - ${sc.subject} [${sc.title || "Exam"}]`; extraSel.appendChild(opt); }
     });
 }
 function applyExtraTime() {
@@ -1976,7 +2013,7 @@ function loadResults() {
     const tbody = document.querySelector("#resultsTable tbody"); tbody.innerHTML = "";
     results.forEach((r, idx) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td><button type="button" class="telegram" onclick="announceSingleExamResultToTelegram('${r.id}')">Telegram</button><button type="button" onclick="selectStudentForResultChart('${r.username}')">Chart</button><button type="button" onclick="viewResult('${r.id}')">View</button><button type="button" onclick="downloadResult('${r.id}')">Download</button><button type="button" class="danger" onclick="deleteResult('${r.id}')">Delete</button></td>`;
+        tr.innerHTML = `<td>${idx + 1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.examTitle || (r.subject + " Exam")}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td><button type="button" class="telegram" onclick="announceSingleExamResultToTelegram('${r.id}')">Telegram</button><button type="button" onclick="selectStudentForResultChart('${r.username}')">Chart</button><button type="button" onclick="viewResult('${r.id}')">View</button><button type="button" onclick="downloadResult('${r.id}')">Download</button><button type="button" class="danger" onclick="deleteResult('${r.id}')">Delete</button></td>`;
         tbody.appendChild(tr);
     });
     renderSummary100(results);
