@@ -11,6 +11,8 @@ header img { height:50px; margin-right:10px; }
 header h1 { margin:0; font-size:20px; }
 .container { max-width:900px; margin:20px auto; background:#fff; padding:20px; border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,0.15); }
 body.exam-maximized .container { max-width:100%; width:100%; margin:0; border-radius:0; min-height:calc(100vh - 70px); box-sizing:border-box; }
+body.exam-has-flags #examSection { margin-right:160px; }
+body.exam-maximized.exam-has-flags .container { width:calc(100% - 165px); margin-right:165px; }
 h2 { margin-top:0; color:#1a3d8f; }
 .field { margin-bottom:10px; }
 label { display:block; font-size:13px; margin-bottom:3px; }
@@ -28,7 +30,7 @@ button.success { background:#16a34a; }
 .options label { display:block; margin-bottom:5px; }
 #timerBox { float:right; font-weight:bold; color:#b91c1c; font-size:18px; }
 #loginError, #examMsg { font-size:13px; color:red; margin-top:5px; }
-#flagPanel { position:fixed; right:20px; top:120px; width:120px; background:#fff; border:1px solid #ccc; padding:10px; border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,0.15); }
+#flagPanel { position:fixed; right:20px; top:120px; width:124px; max-height:calc(100vh - 150px); overflow-y:auto; background:#fff; border:1px solid #ccc; padding:10px; border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,0.15); z-index:20; }
 .flag-btn { width:30px; height:30px; margin:3px; border-radius:4px; border:1px solid #999; cursor:pointer; }
 .flagged { background:#facc15 !important; }
 .answered { background:#16a34a !important; }
@@ -487,22 +489,13 @@ async function sendSubmissionResultToEmail(typeLabel, recordObj, reportText, fil
                 to: recipients.to,
                 cc: recipients.cc,
                 subject: `WGSS ${typeLabel} Result: ${recordObj.name} (${recordObj.username}) - ${recordObj.subject}`,
-                body: `Wolkite Secondary School Online Portal
-
-` +
-                      `Type: ${typeLabel}
-` +
-                      `Student: ${recordObj.name} (${recordObj.username})
-` +
-                      `Grade / Section: Grade ${recordObj.grade} ${recordObj.section || ""}
-` +
-                      `Subject: ${recordObj.subject}
-` +
-                      `Score: ${recordObj.score} / ${recordObj.total} (${recordObj.percent}%)
-` +
-                      `Submitted At: ${new Date().toLocaleString()}
-
-` +
+                body: `Wolkite Secondary School Online Portal\n\n` +
+                      `Type: ${typeLabel}\n` +
+                      `Student: ${recordObj.name} (${recordObj.username})\n` +
+                      `Grade / Section: Grade ${recordObj.grade} ${recordObj.section || ""}\n` +
+                      `Subject: ${recordObj.subject}\n` +
+                      `Score: ${recordObj.score} / ${recordObj.total} (${recordObj.percent}%)\n` +
+                      `Submitted At: ${new Date().toLocaleString()}\n\n` +
                       `Detailed result report is attached (${fileName}).`,
                 reportFileName: fileName,
                 reportContent: reportText
@@ -688,6 +681,7 @@ function studentLogoutSaveProgress() {
     if (timerInterval) clearInterval(timerInterval);
     examActiveLock = false;
     allowUnload = true;
+    document.body.classList.remove("exam-has-flags");
     exitExamFullscreen();
     alert("Your exam progress and remaining time have been saved. Log back in (with Admin permission if required) to continue.");
     window.location.reload();
@@ -708,6 +702,7 @@ function startExam() {
     document.getElementById("loginSection").classList.add("hidden");
     document.getElementById("examSection").classList.remove("hidden");
     document.getElementById("flagPanel").classList.remove("hidden");
+    document.body.classList.add("exam-has-flags");
     document.getElementById("studentLogoutBtn").classList.remove("hidden");
     document.getElementById("fullscreenToggleBtn").classList.remove("hidden");
     document.getElementById("examHeading").textContent = `${activeSchedule.title || (activeSchedule.subject + " Exam")} — ${activeSchedule.subject} (Grade ${activeSchedule.grade})`;
@@ -808,7 +803,7 @@ function renderQuestionPage() {
         html += `<label><input type="radio" name="ans" value="C"> C) ${q.C || ""}</label><img id="optImg_C" class="option-img hidden">`;
         html += `<label><input type="radio" name="ans" value="D"> D) ${q.D || ""}</label><img id="optImg_D" class="option-img hidden">`;
     }
-    html += `</div></div><div style="display:flex;justify-content:space-between;margin-top:10px;"><button type="button" onclick="prevQuestion()" ${currentIndex===0?'disabled':''}>Previous</button><button type="button" onclick="nextQuestion()" ${currentIndex===examQuestions.length-1?'disabled':''}>Next</button></div><div style="text-align:center;margin-top:8px;font-size:12px;color:#555;">Question ${num} of ${examQuestions.length}</div>`;
+    html += `</div></div><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;"><button type="button" onclick="prevQuestion()" ${currentIndex===0?'disabled':''}>Previous</button><button type="button" onclick="nextQuestion()" ${currentIndex===examQuestions.length-1?'disabled':''}>Next</button></div><div style="text-align:center;margin-top:8px;font-size:12px;color:#555;">Question ${num} of ${examQuestions.length}</div>`;
     document.getElementById("questionsContainer").innerHTML = html;
     if (q.imageId) loadStudentPhoto(q.imageId).then(d => { if (d) { const el = document.getElementById("qImageDisplay"); if (el) { el.src = d; el.classList.remove("hidden"); } } });
     if (q.type === "MC") {
@@ -878,6 +873,7 @@ function submitExam(e) {
     if (e) e.preventDefault();
     clearInterval(timerInterval); saveCurrentAnswer();
     examActiveLock = false; allowUnload = true;
+    document.body.classList.remove("exam-has-flags");
     exitExamFullscreen();
     if (!currentStudent || !activeSchedule || examQuestions.length === 0) return;
     const answers = []; let score = 0, total = 0;
