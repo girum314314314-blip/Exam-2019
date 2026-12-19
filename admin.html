@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WGSS Exam Admin</title>
 <style>
 body { margin:0; font-family:Arial, sans-serif; background:#eef1f7; }
@@ -90,6 +91,39 @@ body.login-bg {
 .modal-card {
     background:#fff; padding:20px; border-radius:8px; width:90%; max-width:520px;
     box-shadow:0 5px 20px rgba(0,0,0,0.3);
+}
+
+/* Mobile Responsive Fixes */
+@media (max-width: 768px) {
+    body.login-bg {
+        background-size: cover;
+        background-position: center center;
+        background-attachment: scroll;
+    }
+    header {
+        padding: 10px 12px;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    header img { height: 38px; margin-right: 8px; }
+    header h1 { font-size: 16px; }
+    .login-panel {
+        width: 92%;
+        max-width: 400px;
+        margin: 24px auto;
+        padding: 16px;
+        box-sizing: border-box;
+    }
+    .login-panel button {
+        width: 100%;
+        margin: 6px 0;
+        padding: 10px 14px;
+        font-size: 14px;
+    }
+    .login-panel div[style*="display:flex;align-items:center;"] button {
+        width: auto;
+        margin-left: 6px;
+    }
 }
 </style>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
