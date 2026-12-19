@@ -730,5 +730,40 @@ function renderStudentResultsAndCharts() {
     }
 }
 </script>
+
+<!-- WGSS Additive Future Extension Module (Non-Destructive) -->
+<script id="wgss-future-extension-exam">
+(function() {
+  if (window.__wgssFutureExtensionExamLoaded) return;
+  window.__wgssFutureExtensionExamLoaded = true;
+
+  const STORAGE_KEY = "wgss_future_extensions_v1";
+
+  function readExtensions() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return {
+        modules: Array.isArray(raw.modules) ? raw.modules : [],
+        hooks: Array.isArray(raw.hooks) ? raw.hooks : [],
+        updatedAt: raw.updatedAt || null
+      };
+    } catch (_) {
+      return { modules: [], hooks: [], updatedAt: null };
+    }
+  }
+
+  window.WGSSFutureExtensions = {
+    version: "1.0.0-additive",
+    page: "exam",
+    list: function() { return readExtensions(); },
+    runHooks: function(name, ctx) {
+      const list = (window.__wgssExtensionCallbacks && window.__wgssExtensionCallbacks[name]) || [];
+      return list.map(fn => {
+        try { return fn(ctx); } catch (e) { return { error: String(e) }; }
+      });
+    }
+  };
+})();
+</script>
 </body>
 </html>

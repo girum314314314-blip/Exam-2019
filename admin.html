@@ -1764,5 +1764,81 @@ function loadAll() {
     renderReentryPanel(); renderLiveExamRoomBoard(); renderOnlineTakerPreview(); populateManualMarkDropdowns();
 }
 </script>
+
+<!-- WGSS Additive Future Extension Module (Non-Destructive) -->
+<script id="wgss-future-extension-admin">
+(function() {
+  if (window.__wgssFutureExtensionAdminLoaded) return;
+  window.__wgssFutureExtensionAdminLoaded = true;
+
+  const STORAGE_KEY = "wgss_future_extensions_v1";
+
+  function readExtensions() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return {
+        modules: Array.isArray(raw.modules) ? raw.modules : [],
+        hooks: Array.isArray(raw.hooks) ? raw.hooks : [],
+        updatedAt: raw.updatedAt || null
+      };
+    } catch (_) {
+      return { modules: [], hooks: [], updatedAt: null };
+    }
+  }
+
+  function writeExtensions(data) {
+    const payload = {
+      modules: Array.isArray(data.modules) ? data.modules : [],
+      hooks: Array.isArray(data.hooks) ? data.hooks : [],
+      updatedAt: new Date().toISOString()
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    return payload;
+  }
+
+  window.WGSSFutureExtensions = {
+    version: "1.0.0-additive",
+    page: "admin",
+    list: function() { return readExtensions(); },
+    addModule: function(ext) {
+      if (!ext || !ext.id) throw new Error("Extension module requires an id.");
+      const cur = readExtensions();
+      if (cur.modules.some(m => m.id === ext.id)) {
+        throw new Error("Extension module already exists: " + ext.id);
+      }
+      cur.modules.push({
+        id: String(ext.id),
+        title: String(ext.title || ext.id),
+        description: String(ext.description || ""),
+        payload: ext.payload || {},
+        addedAt: new Date().toISOString()
+      });
+      return writeExtensions(cur);
+    },
+    registerHook: function(name, fn) {
+      if (typeof fn !== "function") return;
+      const cur = readExtensions();
+      cur.hooks.push({ name: String(name || "hook"), addedAt: new Date().toISOString() });
+      writeExtensions(cur);
+      window.__wgssExtensionCallbacks = window.__wgssExtensionCallbacks || {};
+      window.__wgssExtensionCallbacks[name] = window.__wgssExtensionCallbacks[name] || [];
+      window.__wgssExtensionCallbacks[name].push(fn);
+    },
+    exportJSON: function() { return JSON.stringify(readExtensions(), null, 2); },
+    importAdditiveJSON: function(jsonText) {
+      const incoming = JSON.parse(jsonText);
+      const cur = readExtensions();
+      const existingIds = new Set(cur.modules.map(m => m.id));
+      for (const m of (incoming.modules || [])) {
+        if (m && m.id && !existingIds.has(m.id)) {
+          cur.modules.push(m);
+          existingIds.add(m.id);
+        }
+      }
+      return writeExtensions(cur);
+    }
+  };
+})();
+</script>
 </body>
 </html>
