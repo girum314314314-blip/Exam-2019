@@ -54,9 +54,19 @@ th { background:#e5e7eb; }
     border-radius:6px; border:1px solid #ccc; margin-top:10px;
     max-height:300px; overflow-y:auto; font-family:Consolas, monospace; font-size:12px;
 }
+/* Login Page Background */
+body.login-bg {
+    background-color: #0f172a;
+    background-image: linear-gradient(rgba(15, 23, 42, 0.25), rgba(15, 23, 42, 0.25)), url('Wolkite School_ A Brighter Future.png');
+    background-repeat: no-repeat;
+    background-position: center center;
+    background-attachment: fixed;
+    background-size: 100% auto;
+    min-height: 100vh;
+}
 .login-panel {
-    max-width:350px; margin:40px auto; background:#fff; padding:20px;
-    border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,0.15);
+    max-width:350px; margin:40px auto; background:rgba(255,255,255,0.93); backdrop-filter:blur(6px); padding:20px;
+    border-radius:8px; box-shadow:0 8px 25px rgba(0,0,0,0.3);
 }
 .eye-btn {
     cursor:pointer; font-size:14px; padding:2px 6px;
@@ -87,7 +97,7 @@ th { background:#e5e7eb; }
 <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
-<body>
+<body class="login-bg">
 <datalist id="testSetSuggestions">
     <option value="ALL">
     <option value="Test 1">
@@ -981,6 +991,7 @@ async function adminLogin() {
         if (!tch.active) { err.textContent = "Teacher account is inactive. Contact Admin."; return; }
         currentRole = "teacher"; currentTeacher = tch;
     }
+    document.body.classList.remove("login-bg");
     document.getElementById("adminLoginSection").classList.add("hidden");
     document.getElementById("app").classList.remove("hidden");
     document.getElementById("headerSessionControls").classList.remove("hidden");

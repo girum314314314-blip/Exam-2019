@@ -10,6 +10,21 @@ header { background:#1a3d8f; color:#fff; padding:10px 20px; display:flex; align-
 header img { height:50px; margin-right:10px; }
 header h1 { margin:0; font-size:20px; }
 .container { max-width:900px; margin:20px auto; background:#fff; padding:20px; border-radius:8px; box-shadow:0 3px 10px rgba(0,0,0,0.15); }
+/* Login Page Background */
+body.login-bg {
+    background-color: #0f172a;
+    background-image: linear-gradient(rgba(15, 23, 42, 0.25), rgba(15, 23, 42, 0.25)), url('Wolkite School_ A Brighter Future.png');
+    background-repeat: no-repeat;
+    background-position: center center;
+    background-attachment: fixed;
+    background-size: 100% auto;
+    min-height: 100vh;
+}
+#loginSection.container {
+    background: rgba(255, 255, 255, 0.93);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+}
 body.exam-maximized .container { max-width:100%; width:100%; margin:0; border-radius:0; min-height:calc(100vh - 70px); box-sizing:border-box; }
 body.exam-has-flags #examSection { margin-right:160px; }
 body.exam-maximized.exam-has-flags .container { width:calc(100% - 165px); margin-right:165px; }
@@ -43,7 +58,7 @@ button.success { background:#16a34a; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
-<body>
+<body class="login-bg">
 <header>
     <div class="header-left">
         <img src="wolkite.jpeg" alt="Logo" onerror="this.style.display='none'">
@@ -699,6 +714,7 @@ function startExam() {
     examActiveLock = true;
     allowUnload = false;
     enterExamFullscreen();
+    document.body.classList.remove("login-bg");
     document.getElementById("loginSection").classList.add("hidden");
     document.getElementById("examSection").classList.remove("hidden");
     document.getElementById("flagPanel").classList.remove("hidden");
@@ -954,6 +970,7 @@ async function openStudentWorksheetsLogin() {
     if (!stu) { err.textContent = "Invalid username or password."; return; }
     if (!stu.active) { err.textContent = "Your account is inactive. Contact your teacher."; return; }
     wsCurrentStudent = stu;
+    document.body.classList.remove("login-bg");
     document.getElementById("loginSection").classList.add("hidden");
     document.getElementById("examSection").classList.add("hidden");
     document.getElementById("worksheetHubSection").classList.remove("hidden");
@@ -962,6 +979,7 @@ async function openStudentWorksheetsLogin() {
     renderStudentWorksheetList();
 }
 function backToStudentPortal() {
+    document.body.classList.add("login-bg");
     document.getElementById("worksheetHubSection").classList.add("hidden");
     document.getElementById("studentLogoutBtn").classList.add("hidden");
     document.getElementById("loginSection").classList.remove("hidden");
@@ -1166,6 +1184,7 @@ async function openStudentResultsLogin() {
     if (!stu) { err.textContent = "Invalid username or password."; return; }
     if (!stu.active) { err.textContent = "Your account is inactive. Contact your teacher."; return; }
     resCurrentStudent = stu;
+    document.body.classList.remove("login-bg");
     document.getElementById("loginSection").classList.add("hidden");
     document.getElementById("examSection").classList.add("hidden");
     document.getElementById("worksheetHubSection").classList.add("hidden");
@@ -1177,6 +1196,7 @@ async function openStudentResultsLogin() {
 
 function closeStudentResultsSection() {
     resCurrentStudent = null;
+    document.body.classList.add("login-bg");
     document.getElementById("studentResultsSection").classList.add("hidden");
     document.getElementById("loginSection").classList.remove("hidden");
 }
