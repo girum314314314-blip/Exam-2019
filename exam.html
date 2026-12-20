@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 <title>WGSS Online Exam</title>
@@ -12,7 +15,7 @@
     z-index: 0;
     pointer-events: none;
     background-color: #0f172a;
-    background-image: linear-gradient(rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.35)), url('Wolkite School_ A Brighter Future.png');
+    background-image: linear-gradient(rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.35)), url('Wolkite School_ A Brighter Future.webp');
     background-repeat: no-repeat;
     background-position: center center;
     background-size: cover;
@@ -115,8 +118,413 @@ html, body { width:100%; max-width:100%; overflow-x:hidden; }
     #flagPanel { position:static !important; width:100% !important; max-height:none !important; margin-bottom:12px; box-sizing:border-box; }
     div[style*="grid-template-columns"] { grid-template-columns:1fr !important; }
 }
+
+.exam-pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px;
+    font-size: 12px; font-weight: bold; background: #e0e7ff; color: #1e3a8a; margin-left: 6px;
+}
+.toast-banner {
+    padding: 10px 14px; border-radius: 6px; margin: 10px 0; font-size: 13px;
+    background: #dcfce7; color: #166534; border: 1px solid #86efac;
+}
+@media print {
+    .school-bg-layer, header button, #loginSection, #worksheetHubSection, #groupExerciseSection,
+    #examSection, #flagPanel, #stuCameraBox, .toast-banner { display: none !important; }
+    body, .container { background: #fff !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+}
+
+
+/* === WGSS 2026 Futuristic & Decorated UI Layer === */
+:root {
+    --wgss-font-sans: "Inter", "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --wgss-primary: #2563eb;
+    --wgss-primary-2: #06b6d4;
+    --wgss-accent: #8b5cf6;
+    --wgss-surface: rgba(255, 255, 255, 0.88);
+    --wgss-surface-strong: rgba(255, 255, 255, 0.96);
+    --wgss-border: rgba(148, 163, 184, 0.28);
+    --wgss-glow: 0 20px 50px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.45) inset;
+    --wgss-radius: 16px;
+}
+
+html, body {
+    font-family: var(--wgss-font-sans) !important;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+body {
+    background:
+        radial-gradient(900px circle at 10% -10%, rgba(37, 99, 235, 0.14), transparent 55%),
+        radial-gradient(800px circle at 95% 0%, rgba(6, 182, 212, 0.14), transparent 50%),
+        linear-gradient(180deg, #eef2ff 0%, #f8fafc 48%, #eef2f7 100%) !important;
+}
+
+body.login-bg .school-bg-layer {
+    opacity: 1 !important;
+    filter: saturate(1.12) contrast(1.04);
+}
+.school-bg-layer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.22), transparent 45%),
+        radial-gradient(circle at 80% 75%, rgba(139, 92, 246, 0.22), transparent 45%),
+        linear-gradient(180deg, rgba(2, 6, 23, 0.35) 0%, rgba(15, 23, 42, 0.55) 100%);
+}
+
+header {
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.92) 0%, rgba(26, 61, 143, 0.92) 55%, rgba(14, 116, 144, 0.9) 100%) !important;
+    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 10px 30px -10px rgba(2, 6, 23, 0.45);
+    position: sticky !important;
+    top: 0;
+    z-index: 50 !important;
+}
+
+header h1 {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #ffffff 0%, #bae6fd 55%, #ddd6fe 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+header img.school-logo-jpeg {
+    height: 64px !important;
+    border-radius: 12px !important;
+    box-shadow: 0 0 0 2px rgba(125, 211, 252, 0.45), 0 8px 20px rgba(0, 0, 0, 0.35);
+    transition: transform 0.25s ease;
+}
+header img.school-logo-jpeg:hover {
+    transform: scale(1.04);
+}
+
+.login-panel, .container, .card-box, .modal-card {
+    background: var(--wgss-surface-strong) !important;
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid var(--wgss-border) !important;
+    border-radius: var(--wgss-radius) !important;
+    box-shadow: var(--wgss-glow) !important;
+    animation: wgssFadeUp 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#loginSection.container, .login-panel {
+    background: rgba(255, 255, 255, 0.9) !important;
+    border: 1px solid rgba(255, 255, 255, 0.65) !important;
+}
+
+@keyframes wgssFadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+h2 {
+    font-weight: 800 !important;
+    letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #0f172a 0%, #1d4ed8 60%, #0891b2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.sidebar {
+    background: linear-gradient(180deg, #0f172a 0%, #111827 60%, #1e1b4b 100%) !important;
+    border-right: 1px solid rgba(148, 163, 184, 0.16);
+}
+.nav-item {
+    border-radius: 10px;
+    margin: 2px 10px;
+    font-weight: 500;
+    transition: all 0.18s ease;
+}
+.nav-item:hover {
+    background: rgba(59, 130, 246, 0.18) !important;
+    transform: translateX(3px);
+}
+.nav-item.active {
+    background: linear-gradient(135deg, #2563eb 0%, #0891b2 100%) !important;
+    color: #fff !important;
+    box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.65);
+}
+
+input[type="text"], input[type="password"], input[type="number"],
+input[type="datetime-local"], select, textarea {
+    border-radius: 10px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+    padding: 9px 11px !important;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+input:focus, select:focus, textarea:focus {
+    outline: none !important;
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+}
+
+button {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+    box-shadow: 0 6px 16px -6px rgba(29, 78, 216, 0.55);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+}
+button:active:not(:disabled) {
+    transform: translateY(0);
+}
+button.success {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+    box-shadow: 0 6px 16px -6px rgba(5, 150, 105, 0.55);
+}
+button.danger {
+    background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%) !important;
+    box-shadow: 0 6px 16px -6px rgba(185, 28, 28, 0.55);
+}
+button.secondary {
+    background: linear-gradient(135deg, #475569 0%, #334155 100%) !important;
+    box-shadow: 0 6px 16px -6px rgba(51, 65, 85, 0.45);
+}
+button.telegram {
+    background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%) !important;
+}
+
+table {
+    border-radius: 12px !important;
+    overflow: hidden;
+    border: 1px solid #e2e8f0 !important;
+}
+th {
+    background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%) !important;
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    font-size: 11px !important;
+    letter-spacing: 0.04em;
+}
+tbody tr:nth-child(even) {
+    background: #f8fafc;
+}
+tbody tr:hover {
+    background: #eff6ff !important;
+}
+
+.grade-group-box, .question-block, .import-box {
+    border-radius: 14px !important;
+    border: 1px solid rgba(148, 163, 184, 0.3) !important;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
+    box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.08);
+}
+
+.badge {
+    border-radius: 999px !important;
+    padding: 3px 9px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em;
+}
+
+.wgss-theme-toggle {
+    background: rgba(255, 255, 255, 0.14) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    color: #fff !important;
+    box-shadow: none !important;
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+}
+
+body.wgss-dark {
+    background:
+        radial-gradient(900px circle at 15% -10%, rgba(56, 189, 248, 0.18), transparent 55%),
+        radial-gradient(800px circle at 90% 0%, rgba(139, 92, 246, 0.18), transparent 50%),
+        #070b14 !important;
+    color: #e2e8f0 !important;
+}
+body.wgss-dark .card-box,
+body.wgss-dark .container,
+body.wgss-dark .login-panel,
+body.wgss-dark .modal-card,
+body.wgss-dark #flagPanel {
+    background: rgba(15, 23, 42, 0.88) !important;
+    color: #e2e8f0 !important;
+    border-color: rgba(148, 163, 184, 0.22) !important;
+}
+body.wgss-dark h2, body.wgss-dark h3, body.wgss-dark h4 {
+    color: #f8fafc !important;
+    -webkit-text-fill-color: #f8fafc !important;
+}
+body.wgss-dark .grade-group-box,
+body.wgss-dark .question-block,
+body.wgss-dark .import-box {
+    background: rgba(30, 41, 59, 0.72) !important;
+    color: #e2e8f0 !important;
+}
+body.wgss-dark table {
+    background: #0f172a !important;
+    color: #e2e8f0 !important;
+    border-color: #334155 !important;
+}
+body.wgss-dark th {
+    background: #1e293b !important;
+    color: #f1f5f9 !important;
+}
+body.wgss-dark td {
+    border-color: #334155 !important;
+}
+body.wgss-dark tbody tr:nth-child(even) {
+    background: rgba(30, 41, 59, 0.45);
+}
+body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
+    background: rgba(15, 23, 42, 0.9) !important;
+    color: #f8fafc !important;
+    border-color: #475569 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<style id="wgss-future-upgrade-v6">
+  .wgss-v6-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(245,158,11,0.18); color:#fde68a; border:1px solid rgba(245,158,11,0.45); }
+  .wgss-v6-banner { margin:10px 0; padding:10px 14px; border-radius:12px; background:linear-gradient(135deg,rgba(26,61,143,0.92),rgba(15,23,42,0.92)); color:#fff; border:1px solid rgba(245,158,11,0.35); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; }
+  @media print { .wgss-v6-pill, .wgss-v6-banner { display:none !important; } }
+</style>
+
+
+
+
+
+<style id="wgss-exam-layout-fix-v8">
+  /* Clean non-overlapping layout for examSection + flagPanel */
+  body.exam-has-flags #examSection {
+    max-width: 1140px !important;
+    margin-right: auto !important;
+    margin-left: auto !important;
+    position: relative;
+  }
+
+  #examSection > div[style*="overflow:hidden"] {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+    overflow: visible !important;
+    margin-bottom: 10px !important;
+  }
+
+  #examHeading {
+    float: none !important;
+    margin: 0 !important;
+    flex: 1 1 auto;
+  }
+
+  #timerBox {
+    float: none !important;
+    position: relative !important;
+    z-index: 40 !important;
+    background: #fef2f2 !important;
+    border: 1px solid #fecaca !important;
+    padding: 6px 12px !important;
+    border-radius: 10px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* Desktop 2-column split inside #examSection when flags are visible */
+  body.exam-has-flags #examSection {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 210px !important;
+    grid-template-areas:
+      "banner banner"
+      "resume resume"
+      "header header"
+      "profile profile"
+      "form flags" !important;
+    column-gap: 18px !important;
+    row-gap: 10px !important;
+    align-items: start !important;
+  }
+
+  body.exam-has-flags #lockBanner { grid-area: banner; margin-bottom: 0 !important; }
+  body.exam-has-flags #resumeBanner { grid-area: resume; margin-bottom: 0 !important; }
+  body.exam-has-flags #examSection > div[style*="overflow:hidden"] { grid-area: header; }
+  body.exam-has-flags #profileBox { grid-area: profile; margin-bottom: 0 !important; }
+  body.exam-has-flags #examForm { grid-area: form; min-width: 0 !important; }
+
+  body.exam-has-flags #flagPanel {
+    grid-area: flags !important;
+    position: sticky !important;
+    top: 86px !important;
+    right: auto !important;
+    width: 100% !important;
+    max-height: calc(100dvh - 110px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    z-index: 20 !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  #flagButtons {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+
+  .flag-btn {
+    width: 100% !important;
+    height: 30px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 11px !important;
+  }
+
+  .exam-nav-row {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 12px !important;
+    margin-top: 14px !important;
+    position: relative !important;
+    z-index: 25 !important;
+  }
+
+  #examForm button[type="submit"] {
+    position: relative !important;
+    z-index: 25 !important;
+    min-width: 180px;
+  }
+
+  /* Mobile & landscape phone: stack flag panel neatly above the form */
+  @media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
+    body.exam-has-flags #examSection {
+      display: block !important;
+      width: 95% !important;
+      margin: 12px auto !important;
+    }
+    body.exam-has-flags #flagPanel {
+      position: static !important;
+      width: 100% !important;
+      max-height: 160px !important;
+      overflow-y: auto !important;
+      margin-bottom: 12px !important;
+    }
+    #flagButtons {
+      grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)) !important;
+    }
+  }
+</style>
+
 </head>
 <body class="login-bg">
 <div class="school-bg-layer" aria-hidden="true"></div>
@@ -213,6 +621,7 @@ html, body { width:100%; max-width:100%; overflow-x:hidden; }
     </div>
     <div id="grpCardsContainer"></div>
     <div id="grpWorkspace" class="hidden" style="margin-top:12px;"></div>
+    <div id="grpToastBanner" class="toast-banner hidden"></div>
 </div>
 
 <!-- STUDENT RESULTS & CHARTS -->
@@ -221,6 +630,7 @@ html, body { width:100%; max-width:100%; overflow-x:hidden; }
         <div><h2 style="margin:0;">My Exam, Semester &amp; Subject Results</h2><div id="resStudentMeta" style="font-size:13px;color:#374151;"></div></div>
         <div>
             <button type="button" class="secondary" onclick="refreshStudentResultsView()">Refresh</button>
+            <button type="button" onclick="window.print()">Print / Save PDF</button>
             <button type="button" class="secondary" onclick="closeStudentResultsSection()">Back to Login</button>
         </div>
     </div>
@@ -242,7 +652,7 @@ html, body { width:100%; max-width:100%; overflow-x:hidden; }
 <div id="examSection" class="container hidden">
     <div id="lockBanner"><b>Exam Mode Active:</b> Full-screen mode supported; progress and time are saved automatically.</div>
     <div id="resumeBanner" class="resume-note hidden"></div>
-    <div style="overflow:hidden;"><h2 id="examHeading" style="float:left;">Exam</h2><div id="timerBox">Time: 00:00</div></div>
+    <div style="overflow:hidden;"><h2 id="examHeading" style="float:left;">Exam</h2><div id="timerBox">Time: 00:00 <span id="examProgressPill" class="exam-pill">0/0</span></div></div>
     <div style="clear:both;"></div>
     <div id="profileBox" class="hidden">
         <div style="display:flex;align-items:center;">
@@ -340,6 +750,8 @@ function pullExamDataFromCloud(manual) {
         if (data.reentryRequests) localStorage.setItem("wgss_reentry_requests", JSON.stringify(mergeById(data.reentryRequests, JSON.parse(localStorage.getItem("wgss_reentry_requests")||"[]"))));
         if (data.extraTime) localStorage.setItem("wgss_exam_extra_time", JSON.stringify(data.extraTime));
         if (data.results) localStorage.setItem("wgss_results", JSON.stringify(mergeById(data.results, JSON.parse(localStorage.getItem("wgss_results")||"[]"))));
+        if (typeof data.globalResultAccess === "boolean") localStorage.setItem("wgss_global_result_access", String(data.globalResultAccess));
+        if (data.studentResultAccess) localStorage.setItem("wgss_student_result_access", JSON.stringify(Object.assign({}, JSON.parse(localStorage.getItem("wgss_student_result_access")||"{}"), data.studentResultAccess)));
         if (data.worksheetSubmissions) localStorage.setItem("wgss_worksheet_submissions", JSON.stringify(mergeById(data.worksheetSubmissions, JSON.parse(localStorage.getItem("wgss_worksheet_submissions")||"[]"))));
         await restoreStudentPhotosToDB(data.photos || {});
         if (st) st.textContent = "Cloud Sync: Connected (" + new Date().toLocaleTimeString() + ")";
@@ -704,6 +1116,14 @@ async function openStudentResultsLogin() {
 }
 function closeStudentResultsSection() { backToStudentPortal(); }
 async function refreshStudentResultsView() { await pullExamDataFromCloud(false); populateStudentResultSubjects(); renderStudentResultsAndCharts(); }
+function isStudentResultViewingAllowed(username) {
+    if (localStorage.getItem("wgss_global_result_access") === "false") return false;
+    try {
+        const map = JSON.parse(localStorage.getItem("wgss_student_result_access") || "{}");
+        if (username && map[username] === false) return false;
+    } catch (_) {}
+    return true;
+}
 function getStudentAllRecords(u) {
     const exams = JSON.parse(localStorage.getItem("wgss_results")||"[]").filter(r => r.username === u && r.showInExamPage !== false).map(r => ({ type:r.isManual?"Manual":"Exam", title:r.examTitle||(r.subject+" Exam"), subject:r.subject, score:Number(r.score||0), total:Number(r.total||0), percent:r.total>0?Math.round(r.score/r.total*100):0 }));
     const wss = JSON.parse(localStorage.getItem("wgss_worksheet_submissions")||"[]").filter(w => w.username === u).map(w => ({ type:"Worksheet", title:w.worksheetTitle, subject:w.subject, score:Number(w.score||0), total:Number(w.total||0), percent:w.total>0?Math.round(w.score/w.total*100):0 }));
@@ -715,6 +1135,14 @@ function populateStudentResultSubjects() {
     Array.from(new Set(recs.map(r=>r.subject))).forEach(s => { const o = document.createElement("option"); o.value=s; o.textContent=s; sel.appendChild(o); });
 }
 function renderStudentResultsAndCharts() {
+    if (!resCurrentStudent || !isStudentResultViewingAllowed(resCurrentStudent.username)) {
+        const msg = '<div class="question-block" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;"><b>Results Disabled:</b> Your teacher or administrator has currently disabled viewing results for your account.</div>';
+        document.getElementById("stuSubject100TableWrap").innerHTML = msg;
+        document.getElementById("stuResultsTableWrap").innerHTML = "";
+        if (stuBarInst) { stuBarInst.destroy(); stuBarInst = null; }
+        if (stuLineInst) { stuLineInst.destroy(); stuLineInst = null; }
+        return;
+    }
     const subF = document.getElementById("stuResSubjectFilter").value || "ALL";
     const recs = getStudentAllRecords(resCurrentStudent.username).filter(r => subF==="ALL" || r.subject===subF);
     const map = new Map();
@@ -765,5 +1193,288 @@ function renderStudentResultsAndCharts() {
   };
 })();
 </script>
+
+<script id="wgss-addons-exam">
+(function() {
+  const AUDIT_KEY = "wgss_audit_log_v1";
+  const QUEUE_KEY = "wgss_offline_sync_queue_v1";
+  function readJSON(k, fb) { try { return JSON.parse(localStorage.getItem(k) || JSON.stringify(fb)); } catch (_) { return fb; } }
+  function appendAudit(actor, action, details) {
+    const logs = readJSON(AUDIT_KEY, []);
+    logs.unshift({ id: "AUD_" + Date.now() + "_" + Math.random().toString(36).slice(2,5), page: "exam", actor: actor || "student", action: String(action||""), details: String(details||""), at: new Date().toLocaleString() });
+    localStorage.setItem(AUDIT_KEY, JSON.stringify(logs.slice(0, 500)));
+  }
+  function enqueueSync(type, record) {
+    const q = readJSON(QUEUE_KEY, []);
+    q.push({ id: "Q_" + Date.now(), type, record, queuedAt: Date.now() });
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && window.examActiveLock && window.currentStudent) {
+      appendAudit(currentStudent.username, "TAB_SWITCH", (activeSchedule && activeSchedule.subject) || "");
+    }
+  });
+  const origGrpSub = window.submitGroupExercise;
+  if (typeof origGrpSub === "function") {
+    window.submitGroupExercise = function(id) {
+      const res = origGrpSub.apply(this, arguments);
+      const toast = document.getElementById("grpToastBanner");
+      if (toast) { toast.textContent = "Group exercise submitted and queued for sync."; toast.classList.remove("hidden"); }
+      appendAudit((grpCurrentStudent && grpCurrentStudent.username) || "student", "GROUP_SUBMIT", id);
+      return res;
+    };
+  }
+  const origUpdateSub = window.updateSubmitState;
+  if (typeof origUpdateSub === "function") {
+    window.updateSubmitState = function() {
+      const res = origUpdateSub.apply(this, arguments);
+      const pill = document.getElementById("examProgressPill");
+      if (pill && Array.isArray(window.studentAnswers) && Array.isArray(window.examQuestions)) {
+        const ans = studentAnswers.filter(Boolean).length;
+        const flg = (window.flagged || []).filter(Boolean).length;
+        pill.textContent = `${ans}/${examQuestions.length} • ⚑${flg}`;
+      }
+      return res;
+    };
+  }
+  window.addEventListener("online", () => {
+    const q = readJSON(QUEUE_KEY, []);
+    if (q.length && typeof window.pushStudentUpdateToCloud === "function") {
+      try { pushStudentUpdateToCloud(); localStorage.setItem(QUEUE_KEY, "[]"); } catch (_) {}
+    }
+  });
+  window.WGSSQueueHelper = { enqueueSync, count: () => readJSON(QUEUE_KEY, []).length };
+})();
+</script>
+
+
+<script id="wgss-2026-ui-polish">
+(function() {
+  const THEME_KEY = "wgss_ui_theme_2026";
+  function applyTheme(mode) {
+    const isDark = mode === "dark";
+    document.body.classList.toggle("wgss-dark", isDark);
+    document.querySelectorAll(".wgss-theme-toggle").forEach(btn => {
+      btn.textContent = isDark ? "☀ Light Mode" : "🌙 Cyber Mode";
+    });
+  }
+  function injectToggle() {
+    const header = document.querySelector("header");
+    if (!header || header.querySelector(".wgss-theme-toggle")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "wgss-theme-toggle";
+    btn.title = "Toggle 2026 Light / Cyber Dark Theme";
+    btn.onclick = () => {
+      const next = document.body.classList.contains("wgss-dark") ? "light" : "dark";
+      localStorage.setItem(THEME_KEY, next);
+      applyTheme(next);
+    };
+    const rightBox = header.lastElementChild;
+    if (rightBox && rightBox !== header.firstElementChild) {
+      rightBox.prepend(btn);
+    } else {
+      header.appendChild(btn);
+    }
+    applyTheme(localStorage.getItem(THEME_KEY) || "light");
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", injectToggle);
+  } else {
+    injectToggle();
+  }
+})();
+</script>
+
+
+<script id="wgss-future-upgrade-v6-js">
+(function() {
+  if (window.__wgssFutureUpgradeV6) return;
+  window.__wgssFutureUpgradeV6 = true;
+  const IS_ADMIN = false;
+  const QUEUE_KEY = "wgss_offline_sync_queue_v1";
+  const AUDIT_KEY = "wgss_audit_log_v1";
+  function readJSON(k, fb) { try { return JSON.parse(localStorage.getItem(k) || JSON.stringify(fb)); } catch (_) { return fb; } }
+  function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+  function ensureBadge() {
+    const header = document.querySelector("header");
+    if (!header || document.getElementById("wgssV6StatusPill")) return;
+    const pill = document.createElement("span");
+    pill.id = "wgssV6StatusPill";
+    pill.className = "wgss-v6-pill";
+    const right = header.lastElementChild;
+    if (right && right !== header.firstElementChild) right.prepend(pill);
+    else header.appendChild(pill);
+  }
+  function refreshStatus() {
+    ensureBadge();
+    const pill = document.getElementById("wgssV6StatusPill");
+    const qLen = readJSON(QUEUE_KEY, []).length;
+    if (pill) {
+      pill.textContent = navigator.onLine ? (qLen ? `Online • Queue ${qLen}` : "Online • Synced") : `Offline • Queue ${qLen}`;
+    }
+  }
+  function appendAudit(action, details) {
+    const logs = readJSON(AUDIT_KEY, []);
+    logs.unshift({
+      id: "AUD_" + Date.now() + "_" + Math.random().toString(36).slice(2,6),
+      page: IS_ADMIN ? "admin" : "exam",
+      actor: (window.currentStudent && currentStudent.username) || (window.currentTeacher && currentTeacher.username) || (window.currentAdmin && currentAdmin.username) || "system",
+      action,
+      details: String(details || ""),
+      at: new Date().toLocaleString()
+    });
+    writeJSON(AUDIT_KEY, logs.slice(0, 500));
+  }
+  window.WGSSFutureUpgrade = {
+    version: "6.0.0-additive",
+    queueAction: function(type, payload) {
+      const q = readJSON(QUEUE_KEY, []);
+      q.push({ id: "Q_" + Date.now(), type, payload, at: Date.now() });
+      writeJSON(QUEUE_KEY, q);
+      refreshStatus();
+    },
+    flushQueue: function() {
+      const q = readJSON(QUEUE_KEY, []);
+      if (!q.length || !navigator.onLine) return;
+      if (IS_ADMIN && typeof window.pushToGmailStorage === "function") {
+        try { window.pushToGmailStorage(false); } catch (_) {}
+      } else if (!IS_ADMIN && typeof window.pushStudentUpdateToCloud === "function") {
+        try { window.pushStudentUpdateToCloud(); } catch (_) {}
+      }
+    },
+    audit: appendAudit
+  };
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && window.examActiveLock) {
+      appendAudit("FULLSCREEN_EXIT", "Exited full-screen during active exam");
+    }
+  });
+  window.addEventListener("online", () => { appendAudit("NET_ONLINE", "Connection restored"); window.WGSSFutureUpgrade.flushQueue(); refreshStatus(); });
+  window.addEventListener("offline", () => { appendAudit("NET_OFFLINE", "Connection lost"); refreshStatus(); });
+  setInterval(refreshStatus, 3000);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", refreshStatus);
+  else refreshStatus();
+})();
+</script>
+
+
+<script id="wgss-exam-fullscreen-fix-v7">
+(function() {
+  function isAnyFullscreen() {
+    return Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement ||
+      document.body.classList.contains("exam-maximized")
+    );
+  }
+
+  function syncBtn() {
+    const btn = document.getElementById("fullscreenToggleBtn");
+    if (!btn) return;
+    const active = Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.body.classList.contains("exam-maximized")
+    );
+    btn.textContent = active ? "Exit Full Screen" : "Maximize Full Screen";
+  }
+
+  window.enterExamFullscreen = function() {
+    document.body.classList.add("exam-maximized");
+    document.body.classList.add("wgss-pseudo-fullscreen");
+    const el = document.documentElement;
+    try {
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        const p = el.requestFullscreen();
+        if (p && typeof p.catch === "function") p.catch(function(){});
+      } else if (el.webkitRequestFullscreen && !document.webkitFullscreenElement) {
+        el.webkitRequestFullscreen();
+      }
+    } catch (_) {}
+    syncBtn();
+  };
+
+  window.exitExamFullscreen = function() {
+    document.body.classList.remove("exam-maximized");
+    document.body.classList.remove("wgss-pseudo-fullscreen");
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        const p = document.exitFullscreen();
+        if (p && typeof p.catch === "function") p.catch(function(){});
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (_) {}
+    syncBtn();
+  };
+
+  window.toggleExamFullscreen = function() {
+    if (isAnyFullscreen() && (document.fullscreenElement || document.webkitFullscreenElement || document.body.classList.contains("exam-maximized"))) {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        window.exitExamFullscreen();
+      } else {
+        document.body.classList.toggle("exam-maximized");
+        document.body.classList.toggle("wgss-pseudo-fullscreen");
+        syncBtn();
+      }
+    } else {
+      window.enterExamFullscreen();
+    }
+  };
+
+  // Trigger full screen on login click (user gesture) when exam starts
+  const origStudentLogin = window.studentLogin;
+  if (typeof origStudentLogin === "function") {
+    window.studentLogin = async function() {
+      try {
+        const el = document.documentElement;
+        if (el.requestFullscreen && !document.fullscreenElement) {
+          el.requestFullscreen().catch(function(){});
+        }
+      } catch (_) {}
+      return origStudentLogin.apply(this, arguments);
+    };
+  }
+
+  // Ensure flag panel & nav row never collide with Next/Submit on large question counts
+  const origRenderQ = window.renderQuestionPage;
+  if (typeof origRenderQ === "function") {
+    window.renderQuestionPage = function() {
+      const r = origRenderQ.apply(this, arguments);
+      const container = document.getElementById("questionsContainer");
+      if (container) {
+        const lastDiv = container.lastElementChild;
+        if (lastDiv && lastDiv.querySelector && lastDiv.querySelector("button[onclick*='nextQuestion']")) {
+          lastDiv.classList.add("exam-nav-row");
+        }
+      }
+      return r;
+    };
+  }
+
+  ["fullscreenchange", "webkitfullscreenchange", "orientationchange", "resize"].forEach(function(ev) {
+    window.addEventListener(ev, function() {
+      if (ev === "fullscreenchange" || ev === "webkitfullscreenchange") {
+        const fsNow = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        if (!fsNow && !window.examActiveLock) {
+          document.body.classList.remove("exam-maximized");
+          document.body.classList.remove("wgss-pseudo-fullscreen");
+        }
+      }
+      syncBtn();
+    });
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", syncBtn);
+  } else {
+    syncBtn();
+  }
+})();
+</script>
+
 </body>
 </html>
