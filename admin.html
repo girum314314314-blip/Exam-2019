@@ -774,6 +774,40 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
                         <button type="button" class="success" onclick="addOrUpdateWsQuestion()">Add / Update Q</button>
                         <button type="button" class="secondary" onclick="clearWsQuestionDraft()">Clear Q</button>
                         <div id="wsDraftQuestionsList" style="margin-top:8px;"></div>
+
+                        <div class="import-box" style="margin-top:12px;">
+                            <h4 style="margin-top:0;color:#1a3d8f;">Import Worksheet Questions (Word / PDF / Capture Image)</h4>
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                                <span id="wsParserModeBadge" class="badge scheduled">Mode: Auto (Online + Offline)</span>
+                                <span id="wsParserEngineStatus" style="font-size:11px;color:#4b5563;">Ready</span>
+                            </div>
+                            <div class="field"><label>Word (.docx)</label><input type="file" id="wsImportWordInput" accept=".docx" onchange="importWorksheetWord(event)"></div>
+                            <div class="field"><label>PDF (.pdf)</label><input type="file" id="wsImportPdfInput" accept=".pdf" onchange="importWorksheetPDF(event)"></div>
+                            <div class="field">
+                                <label>Image / Capture Image (OCR)</label>
+                                <input type="file" id="wsImportImageInput" accept="image/*" onchange="importWorksheetImage(event)">
+                                <button type="button" class="secondary" onclick="openWsCamera()">Capture Image</button>
+                            </div>
+                            <div id="wsCameraBox" class="hidden" style="margin-top:6px;">
+                                <video id="wsCameraVideo" autoplay playsinline style="width:100%;max-height:220px;border-radius:6px;border:1px solid #cbd5e1;"></video>
+                                <button type="button" class="success" onclick="captureWsCamera()">Snap &amp; Parse</button>
+                                <button type="button" class="danger" onclick="closeWsCamera()">Close</button>
+                                <canvas id="wsCameraCanvas" class="hidden"></canvas>
+                            </div>
+                            <div class="field">
+                                <label>Default Type for Parsed Questions</label>
+                                <select id="wsParsedDefaultType">
+                                    <option value="AUTO">Auto Detect (TF / MC / Short)</option>
+                                    <option value="TF">True / False</option>
+                                    <option value="MC">Multiple Choice</option>
+                                    <option value="SHORT">Short Answer</option>
+                                </select>
+                            </div>
+                            <textarea id="wsExtractedTextBox" rows="5" placeholder="Extracted text from Word, PDF, or captured image will appear here..."></textarea>
+                            <button type="button" onclick="parseWsExtractedText()">Parse &amp; Add Worksheet Questions</button>
+                            <button type="button" class="secondary" onclick="document.getElementById('wsExtractedTextBox').value='';">Clear Text</button>
+                            <p id="wsImportStatus" style="font-size:12px;margin:6px 0 0 0;"></p>
+                        </div>
                     </div>
                     <button type="button" onclick="saveWorksheet()">Save Worksheet</button>
                     <button type="button" class="secondary" onclick="clearWorksheetForm()">Clear Form</button>
@@ -1890,6 +1924,278 @@ function renderWsDraftQuestions() {
     const b = document.getElementById("wsDraftQuestionsList"); if (!b) return;
     b.innerHTML = wsDraftQuestions.map((q, i) => `<div style="border:1px solid #ddd;padding:6px;margin-bottom:4px;font-size:12px;"><b>Q${i+1} (${q.type}, ${q.maxMark||1}m):</b> ${q.question} — Ans: <i>${q.correct}</i> <button type="button" class="danger" onclick="wsDraftQuestions.splice(${i},1);renderWsDraftQuestions();">X</button></div>`).join("");
 }
+
+/* Worksheet Import: Word (.docx), PDF (.pdf), Capture Image / OCR (Online + Offline) */
+function updateWsParserStatus(msg, isErr) {
+    const badge = document.getElementById("wsParserModeBadge");
+    const st = document.getElementById("wsParserEngineStatus");
+    const info = document.getElementById("wsImportStatus");
+    const online = navigator.onLine;
+    if (badge) {
+        badge.textContent = online ? "Mode: Online + Offline Ready" : "Mode: Offline Local Cache";
+        badge.className = "badge " + (online ? "active" : "pending");
+    }
+    if (st) st.textContent = (typeof mammoth !== "undefined" ? "DOCX✓ " : "DOCX• ") + (typeof pdfjsLib !== "undefined" ? "PDF✓ " : "PDF• ") + (typeof Tesseract !== "undefined" ? "OCR✓" : "OCR•");
+    if (info && msg) {
+        info.style.color = isErr ? "#b91c1c" : "#166534";
+        info.textContent = msg;
+    }
+}
+window.addEventListener("online", () => updateWsParserStatus("Connection restored. Online + offline worksheet parsers ready.", false));
+window.addEventListener("offline", () => updateWsParserStatus("Offline mode active. Using cached local parsers.", false));
+
+async function extractTextFromDocxBuffer(arrayBuffer) {
+    if (typeof mammoth !== "undefined" && mammoth.extractRawText) {
+        const res = await mammoth.extractRawText({ arrayBuffer });
+        if (res && res.value) return res.value;
+    }
+    // Offline fallback XML parser for .docx (ZIP/Deflate or uncompressed XML)
+    const bytes = new Uint8Array(arrayBuffer);
+    const textDecoder = new TextDecoder("utf-8", { fatal: false });
+    const rawStr = textDecoder.decode(bytes);
+    const docXmlMatch = rawStr.match(/<w:document[\s\S]*<\/w:document>/);
+    const xmlSource = docXmlMatch ? docXmlMatch[0] : rawStr;
+    const parts = [];
+    const pRegex = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g;
+    let pm;
+    while ((pm = pRegex.exec(xmlSource)) !== null) {
+        const runs = [];
+        const tRegex = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g;
+        let tm;
+        while ((tm = tRegex.exec(pm[1])) !== null) runs.push(tm[1]);
+        const line = runs.join("").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+        if (line) parts.push(line);
+    }
+    if (parts.length) return parts.join("\n");
+    if (typeof DecompressionStream !== "undefined") {
+        // Locate word/document.xml entry in zip local file headers
+        let pos = 0;
+        while (pos + 30 < bytes.length) {
+            if (bytes[pos] === 0x50 && bytes[pos+1] === 0x4b && bytes[pos+2] === 0x03 && bytes[pos+3] === 0x04) {
+                const method = bytes[pos+8] | (bytes[pos+9] << 8);
+                const compSize = (bytes[pos+18]) | (bytes[pos+19] << 8) | (bytes[pos+20] << 16) | (bytes[pos+21] << 24);
+                const nameLen = bytes[pos+26] | (bytes[pos+27] << 8);
+                const extraLen = bytes[pos+28] | (bytes[pos+29] << 8);
+                const name = textDecoder.decode(bytes.subarray(pos+30, pos+30+nameLen));
+                const dataStart = pos + 30 + nameLen + extraLen;
+                const compData = bytes.subarray(dataStart, dataStart + Math.max(0, compSize));
+                if (name === "word/document.xml" && method === 8) {
+                    const ds = new DecompressionStream("deflate-raw");
+                    const writer = ds.writable.getWriter();
+                    writer.write(compData);
+                    writer.close();
+                    const xmlText = await new Response(ds.readable).text();
+                    return xmlText.replace(/<w:p\b[^>]*>/g, "\n").replace(/<[^>]+>/g, " ").replace(/[ \t]+/g, " ").trim();
+                }
+                pos = dataStart + Math.max(0, compSize);
+            } else {
+                pos++;
+            }
+        }
+    }
+    throw new Error("Could not read .docx file offline or online.");
+}
+
+async function importWorksheetWord(ev) {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    updateWsParserStatus("Reading Word (.docx) worksheet...", false);
+    try {
+        const buf = await f.arrayBuffer();
+        const text = await extractTextFromDocxBuffer(buf);
+        document.getElementById("wsExtractedTextBox").value = text;
+        updateWsParserStatus("Extracted text from " + f.name + ". Review or click Parse & Add.", false);
+    } catch (err) {
+        updateWsParserStatus("Word import error: " + (err && err.message ? err.message : err), true);
+    }
+}
+
+async function extractTextFromPdfBuffer(arrayBuffer) {
+    if (typeof pdfjsLib !== "undefined" && pdfjsLib.getDocument) {
+        try {
+            if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
+                pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+            }
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer, disableWorker: !navigator.onLine }).promise;
+            let out = "";
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                out += content.items.map(s => s.str).join(" ") + "\n";
+            }
+            if (out.trim()) return out;
+        } catch (_) {}
+    }
+    // Offline fallback text stream scan for uncompressed PDFs
+    const raw = new TextDecoder("latin1").decode(new Uint8Array(arrayBuffer));
+    const chunks = [];
+    const re = /\(([^()]{2,500})\)/g;
+    let m;
+    while ((m = re.exec(raw)) !== null) {
+        const clean = m[1].replace(/\\[nr()]/g, " ").replace(/[^\x20-\x7E]/g, " ").trim();
+        if (clean.length > 2) chunks.push(clean);
+    }
+    if (chunks.length) return chunks.join(" ");
+    throw new Error("Could not extract PDF text.");
+}
+
+async function importWorksheetPDF(ev) {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    updateWsParserStatus("Reading PDF (.pdf) worksheet...", false);
+    try {
+        const buf = await f.arrayBuffer();
+        const text = await extractTextFromPdfBuffer(buf);
+        document.getElementById("wsExtractedTextBox").value = text;
+        updateWsParserStatus("Extracted text from " + f.name + ". Review or click Parse & Add.", false);
+    } catch (err) {
+        updateWsParserStatus("PDF import error: " + (err && err.message ? err.message : err), true);
+    }
+}
+
+async function runWsOCR(src) {
+    updateWsParserStatus("Running OCR on image...", false);
+    try {
+        if (typeof Tesseract !== "undefined" && Tesseract.recognize) {
+            const opts = navigator.onLine ? {} : { workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/worker.min.js" };
+            const res = await Tesseract.recognize(src, "eng", opts);
+            const txt = (res && res.data && res.data.text) ? res.data.text.trim() : "";
+            if (txt) {
+                document.getElementById("wsExtractedTextBox").value = txt;
+                updateWsParserStatus("OCR completed. Review or click Parse & Add.", false);
+                return;
+            }
+        }
+        updateWsParserStatus("OCR engine unavailable offline; image attached to draft if needed.", true);
+    } catch (err) {
+        updateWsParserStatus("OCR error (offline/network): " + (err && err.message ? err.message : err), true);
+    }
+}
+
+function importWorksheetImage(ev) {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    compressImage(f, 800, 0.8, d => {
+        currentWsQImageData = d;
+        const img = document.getElementById("wsQImagePreview");
+        if (img) { img.src = d; img.classList.remove("hidden"); }
+        const btn = document.getElementById("clearWsQImgBtn");
+        if (btn) btn.classList.remove("hidden");
+    });
+    runWsOCR(f);
+}
+
+function openWsCamera() {
+    const box = document.getElementById("wsCameraBox");
+    if (box) box.classList.remove("hidden");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        updateWsParserStatus("Camera API not supported on this device.", true);
+        return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+        .then(s => {
+            wsCameraStream = s;
+            const v = document.getElementById("wsCameraVideo");
+            if (v) v.srcObject = s;
+            updateWsParserStatus("Camera active. Frame worksheet and click Snap & Parse.", false);
+        })
+        .catch(() => updateWsParserStatus("Camera permission denied or unavailable.", true));
+}
+
+function captureWsCamera() {
+    const v = document.getElementById("wsCameraVideo");
+    const c = document.getElementById("wsCameraCanvas");
+    if (!v || !c) return;
+    c.width = v.videoWidth || 640;
+    c.height = v.videoHeight || 480;
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL("image/jpeg", 0.82);
+    currentWsQImageData = dataUrl;
+    const img = document.getElementById("wsQImagePreview");
+    if (img) { img.src = dataUrl; img.classList.remove("hidden"); }
+    const btn = document.getElementById("clearWsQImgBtn");
+    if (btn) btn.classList.remove("hidden");
+    c.toBlob(b => {
+        if (b) runWsOCR(b);
+        closeWsCamera();
+    }, "image/jpeg", 0.85);
+}
+
+function closeWsCamera() {
+    const box = document.getElementById("wsCameraBox");
+    if (box) box.classList.add("hidden");
+    if (wsCameraStream) {
+        wsCameraStream.getTracks().forEach(t => t.stop());
+        wsCameraStream = null;
+    }
+}
+
+function parseWsExtractedText() {
+    const raw = (document.getElementById("wsExtractedTextBox")?.value || "").trim();
+    if (!raw) {
+        updateWsParserStatus("No extracted text to parse.", true);
+        return;
+    }
+    const defaultMode = document.getElementById("wsParsedDefaultType")?.value || "AUTO";
+    const defaultMax = parseFloat(document.getElementById("wsQMaxMark")?.value || "1") || 1;
+    const blocks = raw.split(/\n(?=(?:Q?\d+[\.\)]\s*))/i).map(b => b.trim()).filter(Boolean);
+    let added = 0;
+
+    blocks.forEach(block => {
+        const lines = block.split("\n").map(l => l.trim()).filter(Boolean);
+        if (!lines.length) return;
+        let qText = lines[0].replace(/^Q?\d+[\.\)]\s*/i, "").trim();
+        if (!qText) return;
+
+        let A = "", B = "", C = "", D = "", ans = "", sol = "";
+        lines.slice(1).forEach(line => {
+            const optM = line.match(/^([A-Da-d])[\)\.\:\-]\s*(.+)$/);
+            if (optM) {
+                const k = optM[1].toUpperCase();
+                if (k === "A") A = optM[2].trim();
+                if (k === "B") B = optM[2].trim();
+                if (k === "C") C = optM[2].trim();
+                if (k === "D") D = optM[2].trim();
+                return;
+            }
+            const ansM = line.match(/^(?:ans(?:wer)?|correct|key)\s*[:=\-]\s*(.+)$/i);
+            if (ansM) { ans = ansM[1].trim(); return; }
+            const solM = line.match(/^(?:sol(?:ution)?|exp(?:lanation)?)\s*[:=\-]\s*(.+)$/i);
+            if (solM) { sol = solM[1].trim(); }
+        });
+
+        let type = "SHORT";
+        if (defaultMode !== "AUTO") {
+            type = defaultMode;
+        } else if (A || B || C || D) {
+            type = "MC";
+        } else if (/^(true|false|t|f)$/i.test(ans) || /\b(true\s*\/\s*false|t\s*\/\s*f)\b/i.test(qText)) {
+            type = "TF";
+        }
+
+        if (!ans) {
+            if (type === "TF") ans = "T";
+            else if (type === "MC") ans = "A";
+            else ans = "Teacher Review";
+        } else if (type === "TF") {
+            ans = /^f/i.test(ans) ? "F" : "T";
+        } else if (type === "MC") {
+            const m = ans.match(/[A-D]/i);
+            ans = m ? m[0].toUpperCase() : "A";
+        }
+
+        wsDraftQuestions.push({
+            type,
+            question: qText,
+            A, B, C, D,
+            correct: ans,
+            solution: sol,
+            maxMark: defaultMax,
+            imageId: null
+        });
+        added++;
+    });
+
+    renderWsDraftQuestions();
+    updateWsParserStatus(`Parsed and added ${added} worksheet question(s) to draft.`, added === 0);
+}
 function saveWorksheet() {
     const title = document.getElementById("wsTitle").value.trim(), grade = document.getElementById("wsGrade").value, section = (document.getElementById("wsSection").value || "ALL").trim().toUpperCase();
     const subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("wsSubject").value;
@@ -2372,6 +2678,7 @@ function loadAll() {
     renderStudents(); renderTeachers(); renderQuestions(); renderWorksheets(); renderWorksheetSubmissions();
     renderGroupExercises(); renderGroupSubmissions(); renderMarkSettings(); renderExamSchedules(); renderSubjects();
     renderReentryPanel(); renderLiveExamRoomBoard(); renderOnlineTakerPreview(); populateManualMarkDropdowns();
+    updateWsParserStatus();
 }
 </script>
 

@@ -596,6 +596,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
         <h3 id="wsActiveTitle" style="margin:10px 0 4px 0;color:#1a3d8f;"></h3>
         <div id="wsActiveMeta" style="font-size:12px;color:#4b5563;margin-bottom:10px;"></div>
         <div id="wsActiveInstructions" style="background:#f3f4f6;padding:8px 12px;border-radius:6px;font-size:13px;margin-bottom:12px;"></div>
+        <div id="wsActiveAttachments" class="hidden" style="background:#f8fafc;border:1px solid #cbd5e1;padding:10px;border-radius:6px;margin-bottom:12px;"></div>
         <form id="wsAnswerForm" onsubmit="submitWorksheetAnswers(event)">
             <div id="wsQuestionsRender"></div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
@@ -1038,7 +1039,30 @@ function openWorksheetWorkspace(id) {
     document.getElementById("wsListView").classList.add("hidden"); document.getElementById("wsWorkspaceView").classList.remove("hidden");
     document.getElementById("wsActiveTitle").textContent = wsSelectedWorksheet.title;
     document.getElementById("wsSolutionsReviewBox").classList.add("hidden");
+    renderWsActiveAttachments(wsSelectedWorksheet);
     renderSingleWsQuestion();
+}
+
+function renderWsActiveAttachments(ws) {
+    const box = document.getElementById("wsActiveAttachments");
+    if (!box) return;
+    const atts = (ws && Array.isArray(ws.attachments)) ? ws.attachments : [];
+    if (!atts.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+    box.classList.remove("hidden");
+    box.innerHTML = `<div style="font-weight:bold;color:#1a3d8f;margin-bottom:6px;">Attached Files:</div>` +
+        atts.map(a => `<div id="ws_att_${a.id}" style="margin-bottom:6px;font-size:13px;">Loading ${a.name}...</div>`).join("");
+    atts.forEach(a => {
+        loadStudentPhoto(a.id).then(dataUrl => {
+            const el = document.getElementById("ws_att_" + a.id);
+            if (!el) return;
+            if (!dataUrl) { el.textContent = a.name + " (not available offline)"; return; }
+            if ((a.type || "").startsWith("image/")) {
+                el.innerHTML = `<div><b>${a.name}</b></div><img src="${dataUrl}" class="question-img" style="max-height:260px;"> <a href="${dataUrl}" download="${a.name}">Download Image</a>`;
+            } else {
+                el.innerHTML = `📄 <b>${a.name}</b> — <a href="${dataUrl}" download="${a.name}" style="color:#1a3d8f;font-weight:bold;">Download / Open</a>`;
+            }
+        });
+    });
 }
 function saveCurrentWsAnswer() {
     const q = (wsSelectedWorksheet.questions||[])[wsCurrentIndex]; if (!q) return;
