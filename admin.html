@@ -454,6 +454,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
 <style id="wgss-future-upgrade-v6">
   .wgss-v6-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(245,158,11,0.18); color:#fde68a; border:1px solid rgba(245,158,11,0.45); }
@@ -2910,6 +2911,794 @@ function loadAll() {
   setInterval(refreshStatus, 3000);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", refreshStatus);
   else refreshStatus();
+})();
+</script>
+
+
+<!-- WGSS Admin v2 Additive Features: Detailed Answers/Solutions Viewer & Student ID Card Generator -->
+<style id="wgss-admin-v2-styles">
+  .wgss-v2-modal-backdrop {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+    z-index: 9999; display: flex; align-items: center; justify-content: center;
+    padding: 16px; backdrop-filter: blur(4px);
+  }
+  .wgss-v2-modal {
+    background: #fff; color: #0f172a; border-radius: 14px; width: 100%; max-width: 920px;
+    max-height: 90vh; overflow-y: auto; padding: 20px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.45);
+  }
+  .wgss-v2-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .wgss-v2-tab-btn {
+    padding: 7px 14px; border-radius: 8px; border: 1px solid #cbd5e1;
+    background: #f1f5f9; color: #1e293b; cursor: pointer; font-weight: 600; font-size: 13px;
+  }
+  .wgss-v2-tab-btn.active { background: #1a3d8f; color: #fff; border-color: #1a3d8f; }
+  .wgss-v2-card {
+    border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 10px; background: #f8fafc;
+  }
+  .wgss-id-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 14px;
+  }
+  .wgss-id-card {
+    border: 2px solid #1a3d8f; border-radius: 12px; overflow: hidden; background: #fff;
+    box-shadow: 0 6px 16px rgba(15,23,42,0.12); page-break-inside: avoid;
+  }
+  .wgss-id-header {
+    background: linear-gradient(135deg, #0f172a, #1a3d8f); color: #fff; padding: 10px 12px;
+    text-align: center; font-weight: 800; font-size: 14px; letter-spacing: 0.02em;
+  }
+  .wgss-id-body { display: flex; gap: 12px; padding: 12px; align-items: center; }
+  .wgss-id-photo {
+    width: 78px; height: 92px; object-fit: cover; border-radius: 8px;
+    border: 2px solid #cbd5e1; background: #f1f5f9; flex-shrink: 0;
+  }
+  .wgss-id-meta { font-size: 12px; line-height: 1.5; color: #1e293b; }
+  .wgss-id-barcode-wrap {
+    border-top: 1px dashed #cbd5e1; padding: 8px 12px 10px; text-align: center; background: #f8fafc;
+  }
+  #wgssIdPrintArea { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    html, body {
+      width: auto !important;
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+      background: #fff !important;
+    }
+    body.wgss-printing-ids > *:not(#wgssIdPrintArea) { display: none !important; }
+    body.wgss-printing-ids #wgssIdPrintArea {
+      display: block !important;
+      position: static !important;
+      width: 100% !important;
+      height: auto !important;
+      overflow: visible !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    #wgssIdPrintArea .wgss-id-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 10px !important;
+      margin: 0 !important;
+    }
+    #wgssIdPrintArea .wgss-id-card {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      box-shadow: none !important;
+      border: 1.5px solid #1a3d8f !important;
+      background: #fff !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    #wgssIdPrintArea .wgss-id-header {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .wgss-v2-modal-backdrop {
+      position: static !important;
+      display: block !important;
+      background: transparent !important;
+      padding: 0 !important;
+    }
+    .wgss-v2-modal {
+      max-height: none !important;
+      overflow: visible !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+      max-width: none !important;
+    }
+    .wgss-id-no-print { display: none !important; }
+  }
+</style>
+
+<script id="wgss-admin-v2-js">
+(function() {
+  if (window.__wgssAdminV2Loaded) return;
+  window.__wgssAdminV2Loaded = true;
+
+  function readLS(key, fb) {
+    try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fb)); } catch (_) { return fb; }
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // Standards-compliant Code 39 SVG barcode (supports 0-9, A-Z, -, ., space, $, /, +, %)
+  const CODE39_PATTERNS = {
+    '0':'nnnwwnwnn','1':'wnnwnnnnw','2':'nnwwnnnnw','3':'wnwwnnnnn','4':'nnnwwnnnw',
+    '5':'wnnwwnnnn','6':'nnwwwnnnn','7':'nnnwnnwnw','8':'wnnwnnwnn','9':'nnwwnnwnn',
+    'A':'wnnnnwnnw','B':'nnwnnwnnw','C':'wnwnnwnnn','D':'nnnnwwnnw','E':'wnnnwwnnn',
+    'F':'nnwnwwnnn','G':'nnnnnwwnw','H':'wnnnnwwnn','I':'nnwnnwwnn','J':'nnnnwwwnn',
+    'K':'wnnnnnnww','L':'nnwnnnnww','M':'wnwnnnnwn','N':'nnnnwnnww','O':'wnnnwnnwn',
+    'P':'nnwnwnnwn','Q':'nnnnnnwww','R':'wnnnnnwwn','S':'nnwnnnwwn','T':'nnnnwnwwn',
+    'U':'wwnnnnnnw','V':'nwwnnnnnw','W':'wwwnnnnnn','X':'nwnnwnnnw','Y':'wwnnwnnnn',
+    'Z':'nwwnwnnnn','-':'nwnnnnwnw','.':'wwnnnnwnn',' ':'nwwnnnwnn','$':'nwnwnwnnn',
+    '/':'nwnwnnnwn','+':'nwnnnwnwn','%':'nnnwnwnwn','*':'nwnnwnwnn'
+  };
+  function makeBarcodeSVG(text) {
+    const raw = String(text || "UNKNOWN").toUpperCase().replace(/[^0-9A-Z\-. $/+%]/g, "-");
+    const encoded = "*" + raw + "*";
+    const narrow = 1.5, wide = 3.8, quiet = 10;
+    let x = quiet;
+    const bars = [];
+    for (let i = 0; i < encoded.length; i++) {
+      const pat = CODE39_PATTERNS[encoded[i]] || CODE39_PATTERNS["-"];
+      for (let j = 0; j < 9; j++) {
+        const w = pat[j] === "w" ? wide : narrow;
+        if (j % 2 === 0) {
+          bars.push(`<rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="36" fill="#000000"/>`);
+        }
+        x += w;
+      }
+      x += narrow; // inter-character gap
+    }
+    const width = Math.ceil(x + quiet);
+    return `<svg viewBox="0 0 ${width} 40" width="100%" height="40" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect x="0" y="0" width="${width}" height="40" fill="#ffffff"/>${bars.join("")}</svg>`;
+  }
+
+  // Print / Save ALL rendered Student ID Cards without modal viewport cropping
+  window.printWgssIdCards = function() {
+    const grid = document.getElementById("wgssV2IdGrid");
+    if (!grid || !grid.querySelector(".wgss-id-card")) {
+      alert("No student ID cards to print.");
+      return;
+    }
+    let printArea = document.getElementById("wgssIdPrintArea");
+    if (printArea) printArea.remove();
+    printArea = document.createElement("div");
+    printArea.id = "wgssIdPrintArea";
+    const clonedGrid = grid.cloneNode(true);
+    clonedGrid.id = "wgssIdPrintGrid";
+    // Copy loaded photo src values cleanly
+    const origImgs = grid.querySelectorAll("img.wgss-id-photo");
+    const cloneImgs = clonedGrid.querySelectorAll("img.wgss-id-photo");
+    origImgs.forEach((img, idx) => {
+      if (cloneImgs[idx] && img.src) cloneImgs[idx].src = img.src;
+    });
+    printArea.appendChild(clonedGrid);
+    document.body.appendChild(printArea);
+    document.body.classList.add("wgss-printing-ids");
+
+    const cleanup = () => {
+      document.body.classList.remove("wgss-printing-ids");
+      const el = document.getElementById("wgssIdPrintArea");
+      if (el) el.remove();
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    setTimeout(() => {
+      window.print();
+      // Fallback cleanup in case afterprint doesn't fire on some mobile browsers
+      setTimeout(cleanup, 1500);
+    }, 150);
+  };
+
+  function loadPhotoFromIDB(photoId) {
+    return new Promise(resolve => {
+      if (!photoId) return resolve("");
+      try {
+        const req = indexedDB.open("wgss_exam_db", 1);
+        req.onsuccess = e => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains("student_photos")) return resolve("");
+          const q = db.transaction("student_photos", "readonly").objectStore("student_photos").get(photoId);
+          q.onsuccess = () => resolve(q.result ? q.result.data : "");
+          q.onerror = () => resolve("");
+        };
+        req.onerror = () => resolve("");
+      } catch (_) { resolve(""); }
+    });
+  }
+
+  // ===== FEATURE 2: Detailed Answers & Solutions Viewer =====
+  window.openWgssDetailedReviewModal = function() {
+    const existing = document.getElementById("wgssV2ReviewModal");
+    if (existing) existing.remove();
+
+    const modal = document.createElement("div");
+    modal.id = "wgssV2ReviewModal";
+    modal.className = "wgss-v2-modal-backdrop";
+    modal.innerHTML = `
+      <div class="wgss-v2-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <h3 style="margin:0;color:#1a3d8f;">Detailed Student Answers &amp; Solutions</h3>
+          <button type="button" class="danger" onclick="document.getElementById('wgssV2ReviewModal').remove()">Close</button>
+        </div>
+        <div class="wgss-v2-tabs">
+          <button type="button" class="wgss-v2-tab-btn active" data-tab="exams">Exams</button>
+          <button type="button" class="wgss-v2-tab-btn" data-tab="worksheets">Worksheets</button>
+          <button type="button" class="wgss-v2-tab-btn" data-tab="groups">Group Assignments</button>
+        </div>
+        <input type="text" id="wgssV2ReviewSearch" placeholder="Search by student username, name, or subject..." style="width:100%;margin-bottom:12px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;">
+        <div id="wgssV2ReviewBody"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    let activeTab = "exams";
+    const body = modal.querySelector("#wgssV2ReviewBody");
+    const search = modal.querySelector("#wgssV2ReviewSearch");
+
+    function render() {
+      const q = (search.value || "").trim().toLowerCase();
+      if (activeTab === "exams") {
+        const rows = readLS("wgss_results", []).filter(r =>
+          !q || `${r.name||""} ${r.username||""} ${r.subject||""} ${r.examTitle||""}`.toLowerCase().includes(q)
+        );
+        if (!rows.length) { body.innerHTML = "<p>No exam submissions found.</p>"; return; }
+        body.innerHTML = rows.map(r => {
+          const qs = Array.isArray(r.questions) ? r.questions : [];
+          const ans = Array.isArray(r.answers) ? r.answers : [];
+          const detail = qs.map((item, i) => {
+            const stuA = ans[i] || "(Blank)";
+            const ok = String(stuA).toUpperCase() === String(item.correct || "").toUpperCase();
+            return `<div style="padding:6px 8px;margin-top:6px;border-left:3px solid ${ok ? '#16a34a' : '#dc2626'};background:#fff;border-radius:4px;font-size:12px;">
+              <b>Q${i+1}.</b> ${esc(item.question || "")}<br>
+              <span>Student Answer: <b>${esc(stuA)}</b> | Correct: <b>${esc(item.correct || "-")}</b></span>
+              ${item.solution ? `<br><span>Solution: ${esc(item.solution)}</span>` : ""}
+            </div>`;
+          }).join("");
+          return `<div class="wgss-v2-card">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+              <b>${esc(r.name || r.username)} (${esc(r.username)})</b>
+              <span><b>${esc(r.subject || "")}</b> — ${r.score ?? 0}/${r.total ?? 0} (${r.percent ?? 0}%)</span>
+            </div>
+            ${detail || '<div style="font-size:12px;color:#64748b;margin-top:4px;">No per-question snapshot stored for this record.</div>'}
+          </div>`;
+        }).join("");
+      } else if (activeTab === "worksheets") {
+        const rows = readLS("wgss_worksheet_submissions", []).filter(w =>
+          !q || `${w.name||""} ${w.username||""} ${w.subject||""} ${w.worksheetTitle||""}`.toLowerCase().includes(q)
+        );
+        if (!rows.length) { body.innerHTML = "<p>No worksheet submissions found.</p>"; return; }
+        body.innerHTML = rows.map(w => {
+          const items = Array.isArray(w.items) ? w.items : [];
+          const detail = items.map((it, i) => `<div style="padding:6px 8px;margin-top:6px;border-left:3px solid ${it.isCorrect ? '#16a34a' : '#dc2626'};background:#fff;border-radius:4px;font-size:12px;">
+            <b>Q${i+1}.</b> ${esc(it.question || "")}<br>
+            <span>Student Answer: <b>${esc(it.studentAnswer || "(Blank)")}</b> | Correct: <b>${esc(it.correct || "-")}</b> | Mark: ${it.assignedMark ?? 0}/${it.maxMark ?? 1}</span>
+            ${it.solution ? `<br><span>Solution: ${esc(it.solution)}</span>` : ""}
+          </div>`).join("");
+          return `<div class="wgss-v2-card">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+              <b>${esc(w.name || w.username)} (${esc(w.username)})</b>
+              <span><b>${esc(w.worksheetTitle || w.subject || "")}</b> — ${w.score ?? 0}/${w.total ?? 0}</span>
+            </div>
+            ${detail}
+          </div>`;
+        }).join("");
+      } else {
+        const rows = readLS("wgss_group_submissions", []).filter(g =>
+          !q || `${g.leaderUsername||""} ${g.exerciseTitle||""} ${g.subject||""}`.toLowerCase().includes(q)
+        );
+        if (!rows.length) { body.innerHTML = "<p>No group assignment submissions found.</p>"; return; }
+        body.innerHTML = rows.map(g => {
+          const answers = Array.isArray(g.answers) ? g.answers : [];
+          const detail = answers.map((a, i) => `<div style="padding:6px 8px;margin-top:6px;border-left:3px solid #2563eb;background:#fff;border-radius:4px;font-size:12px;">
+            <b>Q${i+1}.</b> ${esc(a.question || "")}<br>
+            <span>Answer: <b>${esc(a.answer || "(Blank)")}</b></span>
+          </div>`).join("");
+          const members = [].concat(g.arrangedMembers || [], g.studentAddedMembers || []).join(", ");
+          return `<div class="wgss-v2-card">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+              <b>${esc(g.exerciseTitle || "Group Exercise")} — Leader: ${esc(g.leaderUsername || "")}</b>
+              <span><b>${esc(g.subject || "")}</b> | Mark: ${g.assignedMark ?? "Pending"}/${g.maxMark ?? 10}</span>
+            </div>
+            ${members ? `<div style="font-size:12px;color:#334155;margin-top:4px;">Members: ${esc(members)}</div>` : ""}
+            ${detail}
+          </div>`;
+        }).join("");
+      }
+    }
+
+    modal.querySelectorAll(".wgss-v2-tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        modal.querySelectorAll(".wgss-v2-tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeTab = btn.dataset.tab;
+        render();
+      });
+    });
+    search.addEventListener("input", render);
+    render();
+  };
+
+  // ===== FEATURE 3: Student ID Card Generator =====
+  window.openWgssStudentIdGenerator = function() {
+    const existing = document.getElementById("wgssV2IdModal");
+    if (existing) existing.remove();
+
+    const modal = document.createElement("div");
+    modal.id = "wgssV2IdModal";
+    modal.className = "wgss-v2-modal-backdrop";
+    modal.innerHTML = `
+      <div class="wgss-v2-modal" style="max-width:1040px;">
+        <div class="wgss-id-no-print" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <h3 style="margin:0;color:#1a3d8f;">Student Identification Card Generator</h3>
+          <div>
+            <button type="button" class="success" onclick="printWgssIdCards()">Print / Save All ID Cards (PDF)</button>
+            <button type="button" class="danger" onclick="document.getElementById('wgssV2IdModal').remove()">Close</button>
+          </div>
+        </div>
+        <div class="wgss-id-no-print" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;">
+          <input type="text" id="wgssIdSchoolName" value="Wolkite General Secondary School" placeholder="School Name">
+          <input type="text" id="wgssIdExtraInfo" value="Academic Year: 2019 E.C." placeholder="Additional Info">
+          <input type="text" id="wgssIdFilter" placeholder="Filter by Grade, Section, or Username">
+        </div>
+        <div id="wgssV2IdGrid" class="wgss-id-grid"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const grid = modal.querySelector("#wgssV2IdGrid");
+    const schoolEl = modal.querySelector("#wgssIdSchoolName");
+    const extraEl = modal.querySelector("#wgssIdExtraInfo");
+    const filterEl = modal.querySelector("#wgssIdFilter");
+
+    function renderIds() {
+      const f = (filterEl.value || "").trim().toLowerCase();
+      const schoolName = schoolEl.value.trim() || "Wolkite General Secondary School";
+      const extraInfo = extraEl.value.trim();
+      const students = readLS("wgss_students", []).filter(s =>
+        !f || `${s.first||""} ${s.father||""} ${s.username||""} ${s.grade||""} ${s.section||""}`.toLowerCase().includes(f)
+      );
+      if (!students.length) { grid.innerHTML = "<p>No students found.</p>"; return; }
+      grid.innerHTML = students.map((s, idx) => `
+        <div class="wgss-id-card">
+          <div class="wgss-id-header">${esc(schoolName)}</div>
+          <div class="wgss-id-body">
+            <img id="wgss_id_img_${idx}" class="wgss-id-photo" src="" alt="Photo">
+            <div class="wgss-id-meta">
+              <div><b>${esc(s.first || "")} ${esc(s.father || "")} ${esc(s.gfather || "")}</b></div>
+              <div>Username: <b>${esc(s.username || "")}</b></div>
+              <div>Grade: ${esc(s.grade || "-")} ${esc(s.section || "")} | Group: ${esc(s.group || "ALL")}</div>
+              ${extraInfo ? `<div>${esc(extraInfo)}</div>` : ""}
+            </div>
+          </div>
+          <div class="wgss-id-barcode-wrap">
+            ${makeBarcodeSVG(s.username || s.id)}
+            <div style="font-size:10px;font-weight:700;letter-spacing:0.08em;color:#334155;">${esc(s.username || s.id)}</div>
+          </div>
+        </div>
+      `).join("");
+      students.forEach((s, idx) => {
+        loadPhotoFromIDB(s.photoId).then(dataUrl => {
+          const img = document.getElementById("wgss_id_img_" + idx);
+          if (img && dataUrl) img.src = dataUrl;
+        });
+      });
+    }
+
+    [schoolEl, extraEl, filterEl].forEach(el => el.addEventListener("input", renderIds));
+    renderIds();
+  };
+
+  // Inject quick-access buttons in header right area
+  function injectButtons() {
+    const header = document.querySelector("header");
+    if (!header || document.getElementById("wgssAdminV2BtnBar")) return;
+    const bar = document.createElement("div");
+    bar.id = "wgssAdminV2BtnBar";
+    bar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
+    bar.innerHTML = `
+      <button type="button" class="secondary" style="font-size:12px;padding:6px 10px;" onclick="openWgssDetailedReviewModal()">Detailed Answers</button>
+      <button type="button" class="success" style="font-size:12px;padding:6px 10px;" onclick="openWgssStudentIdGenerator()">Student ID Cards</button>
+    `;
+    const right = header.lastElementChild;
+    if (right && right !== header.firstElementChild) right.prepend(bar);
+    else header.appendChild(bar);
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", injectButtons);
+  else injectButtons();
+})();
+</script>
+
+
+<!-- WGSS Additive Student ID Barcode Scanner (Online + Offline) -->
+<style id="wgss-barcode-scanner-styles">
+  .wgss-bc-backdrop {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.78);
+    z-index: 10050; display: flex; align-items: center; justify-content: center;
+    padding: 14px; backdrop-filter: blur(4px);
+  }
+  .wgss-bc-modal {
+    background: #fff; color: #0f172a; border-radius: 14px; width: 100%; max-width: 640px;
+    max-height: 92vh; overflow-y: auto; padding: 18px;
+    box-shadow: 0 25px 50px -12px rgba(0,0,0,0.45);
+  }
+  .wgss-bc-video-wrap {
+    position: relative; background: #0f172a; border-radius: 10px; overflow: hidden;
+    margin: 10px 0; min-height: 220px; display: flex; align-items: center; justify-content: center;
+  }
+  .wgss-bc-video-wrap video { width: 100%; max-height: 300px; object-fit: cover; display: block; }
+  .wgss-bc-laser {
+    position: absolute; left: 10%; right: 10%; top: 50%; height: 2px;
+    background: #ef4444; box-shadow: 0 0 8px #ef4444; pointer-events: none;
+  }
+  .wgss-bc-result-card {
+    border: 2px solid #16a34a; background: #f0fdf4; border-radius: 10px;
+    padding: 12px; margin-top: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  }
+  .wgss-bc-result-card.not-found {
+    border-color: #dc2626; background: #fef2f2;
+  }
+  .wgss-bc-photo {
+    width: 72px; height: 84px; object-fit: cover; border-radius: 8px;
+    border: 2px solid #cbd5e1; background: #e2e8f0; flex-shrink: 0;
+  }
+  .wgss-bc-log-list {
+    max-height: 150px; overflow-y: auto; border: 1px solid #e2e8f0;
+    border-radius: 8px; padding: 8px; font-size: 12px; background: #f8fafc; margin-top: 8px;
+  }
+</style>
+
+<script id="wgss-barcode-scanner-js">
+(function() {
+  if (window.__wgssBarcodeScannerLoaded) return;
+  window.__wgssBarcodeScannerLoaded = true;
+
+  const SCAN_LOG_KEY = "wgss_barcode_scans_v1";
+  let bcStream = null;
+  let bcLoopTimer = null;
+  let bcDetector = null;
+
+  function readLS(key, fb) {
+    try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fb)); } catch (_) { return fb; }
+  }
+  function writeLS(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+  }
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  function loadPhotoFromIDB(photoId) {
+    return new Promise(resolve => {
+      if (!photoId) return resolve("");
+      try {
+        const req = indexedDB.open("wgss_exam_db", 1);
+        req.onsuccess = e => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains("student_photos")) return resolve("");
+          const q = db.transaction("student_photos", "readonly").objectStore("student_photos").get(photoId);
+          q.onsuccess = () => resolve(q.result ? q.result.data : "");
+          q.onerror = () => resolve("");
+        };
+        req.onerror = () => resolve("");
+      } catch (_) { resolve(""); }
+    });
+  }
+
+  let html5QrScanner = null;
+  function stopBarcodeCamera() {
+    if (bcLoopTimer) { clearInterval(bcLoopTimer); bcLoopTimer = null; }
+    if (bcStream) { bcStream.getTracks().forEach(t => t.stop()); bcStream = null; }
+    if (html5QrScanner) {
+      try { html5QrScanner.stop().then(() => { try { html5QrScanner.clear(); } catch(_){} }).catch(() => {}); } catch (_) {}
+      html5QrScanner = null;
+    }
+    const reader = document.getElementById("wgssBcHtml5Reader");
+    if (reader) reader.style.display = "none";
+  }
+
+  function lookupStudentByCode(rawCode) {
+    const code = String(rawCode || "").trim();
+    if (!code) return null;
+    const lower = code.toLowerCase();
+    const list = readLS("wgss_students", []);
+    return list.find(s =>
+      String(s.username || "").trim().toLowerCase() === lower ||
+      String(s.id || "").trim().toLowerCase() === lower
+    ) || null;
+  }
+
+  function recordScanLog(code, stu) {
+    const logs = readLS(SCAN_LOG_KEY, []);
+    const actor = (window.currentTeacher && currentTeacher.username) ||
+                  (window.currentAdmin && currentAdmin.username) ||
+                  (window.currentRole || "staff");
+    logs.unshift({
+      id: "BC_" + Date.now(),
+      code: String(code || ""),
+      username: stu ? stu.username : "",
+      name: stu ? `${stu.first || ""} ${stu.father || ""}`.trim() : "NOT FOUND",
+      found: Boolean(stu),
+      by: actor,
+      mode: navigator.onLine ? "online" : "offline",
+      at: new Date().toLocaleString()
+    });
+    writeLS(SCAN_LOG_KEY, logs.slice(0, 300));
+    renderScanLogs();
+  }
+
+  function renderScanLogs() {
+    const el = document.getElementById("wgssBcLogList");
+    if (!el) return;
+    const logs = readLS(SCAN_LOG_KEY, []);
+    if (!logs.length) { el.innerHTML = "<div style='color:#64748b;'>No scans yet.</div>"; return; }
+    el.innerHTML = logs.slice(0, 20).map(l => `
+      <div style="padding:3px 0;border-bottom:1px solid #e2e8f0;">
+        <b>${esc(l.found ? l.name : l.code)}</b>
+        ${l.found ? `(${esc(l.username)})` : `<span style="color:#dc2626;">[Not Found]</span>`}
+        — <small>${esc(l.at)} • ${esc(l.mode)}</small>
+      </div>
+    `).join("");
+  }
+
+  function showScanResult(code) {
+    const clean = String(code || "").trim();
+    const box = document.getElementById("wgssBcResultBox");
+    if (!box || !clean) return;
+    const stu = lookupStudentByCode(clean);
+    recordScanLog(clean, stu);
+
+    if (!stu) {
+      box.innerHTML = `
+        <div class="wgss-bc-result-card not-found">
+          <div>
+            <b style="color:#b91c1c;">Student Not Found</b><br>
+            <small>Scanned code: <b>${esc(clean)}</b>. Check if the student is registered locally or sync data when online.</small>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    box.innerHTML = `
+      <div class="wgss-bc-result-card">
+        <img id="wgssBcStuPhoto" class="wgss-bc-photo" src="" alt="Photo">
+        <div style="flex:1;min-width:190px;font-size:13px;line-height:1.5;">
+          <div style="font-size:15px;font-weight:800;color:#14532d;">${esc(stu.first || "")} ${esc(stu.father || "")} ${esc(stu.grand || "")}</div>
+          <div>Username / ID: <b>${esc(stu.username || stu.id)}</b></div>
+          <div>Grade: <b>${esc(stu.grade || "-")}</b> | Section: <b>${esc(stu.section || "-")}</b> | Group: <b>${esc(stu.group || "ALL")}</b></div>
+          <div>Status: <b>${stu.active ? "Active" : "Inactive"}</b> | Phone: ${esc(stu.phone || "-")}</div>
+          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" onclick="wgssBcJumpToResults('${esc(stu.username)}')">View Results</button>
+            ${window.currentRole === "admin" ? `<button type="button" class="secondary" onclick="wgssBcEditStudent('${esc(stu.id)}')">Edit Student</button>` : ""}
+          </div>
+        </div>
+      </div>
+    `;
+    loadPhotoFromIDB(stu.photoId).then(dataUrl => {
+      const img = document.getElementById("wgssBcStuPhoto");
+      if (img && dataUrl) img.src = dataUrl;
+    });
+  }
+
+  window.wgssBcJumpToResults = function(username) {
+    window.closeWgssBarcodeScanner();
+    if (typeof window.showPage === "function") {
+      window.showPage("results", document.getElementById("nav-results"));
+    }
+    setTimeout(() => {
+      const sel = document.getElementById("resFilterStudent");
+      if (sel) {
+        sel.value = username;
+        if (typeof window.loadResults === "function") window.loadResults();
+      }
+    }, 100);
+  };
+
+  window.wgssBcEditStudent = function(id) {
+    window.closeWgssBarcodeScanner();
+    if (typeof window.showPage === "function") {
+      window.showPage("students", document.getElementById("nav-students"));
+    }
+    if (typeof window.editStudent === "function") window.editStudent(id);
+  };
+
+  window.closeWgssBarcodeScanner = function() {
+    stopBarcodeCamera();
+    const modal = document.getElementById("wgssBarcodeScannerModal");
+    if (modal) modal.remove();
+  };
+
+  window.wgssBcStartCamera = async function() {
+    const status = document.getElementById("wgssBcStatus");
+    const video = document.getElementById("wgssBcVideo");
+    const reader = document.getElementById("wgssBcHtml5Reader");
+    if (!video) return;
+    stopBarcodeCamera();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (status) status.textContent = "Camera not supported (requires HTTPS on smartphones). Use Upload ID Photo, USB scanner, or type username below.";
+      return;
+    }
+
+    // Primary path: native BarcodeDetector (fast & offline on Chrome Android / Desktop)
+    if ("BarcodeDetector" in window) {
+      try {
+        if (reader) reader.style.display = "none";
+        video.style.display = "block";
+        bcStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } });
+        video.srcObject = bcStream;
+        await video.play();
+        bcDetector = new BarcodeDetector({ formats: ["code_39", "code_128", "ean_13", "ean_8", "qr_code"] });
+        if (status) status.textContent = "Smartphone camera active — point at the student ID card barcode.";
+        bcLoopTimer = setInterval(async () => {
+          if (!video || video.readyState < 2) return;
+          try {
+            const codes = await bcDetector.detect(video);
+            if (codes && codes.length && codes[0].rawValue) {
+              const val = codes[0].rawValue.trim();
+              if (status) status.textContent = "Detected: " + val;
+              showScanResult(val);
+            }
+          } catch (_) {}
+        }, 400);
+        return;
+      } catch (_) {}
+    }
+
+    // Fallback path: html5-qrcode for iOS Safari & mobile browsers without native BarcodeDetector
+    if (typeof Html5Qrcode !== "undefined" && reader) {
+      try {
+        video.style.display = "none";
+        reader.style.display = "block";
+        html5QrScanner = new Html5Qrcode("wgssBcHtml5Reader");
+        if (status) status.textContent = "Starting smartphone barcode scanner...";
+        await html5QrScanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 260, height: 110 } },
+          (decodedText) => {
+            const val = String(decodedText || "").trim();
+            if (val) {
+              if (status) status.textContent = "Detected: " + val;
+              showScanResult(val);
+            }
+          },
+          () => {}
+        );
+        if (status) status.textContent = "Smartphone camera active — align barcode inside the frame.";
+        return;
+      } catch (_) {
+        if (reader) reader.style.display = "none";
+        video.style.display = "block";
+      }
+    }
+
+    // Final fallback: open camera stream & advise upload/manual
+    try {
+      bcStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      video.srcObject = bcStream;
+      await video.play();
+      if (status) status.textContent = "Camera active. Use Upload ID Photo, USB scanner, or type ID below.";
+    } catch (_) {
+      if (status) status.textContent = "Camera permission denied or unavailable. Use Upload ID Photo, USB scanner, or type ID below.";
+    }
+  };
+
+  window.wgssBcScanUploadedImage = async function(ev) {
+    const f = ev.target.files && ev.target.files[0];
+    const status = document.getElementById("wgssBcStatus");
+    if (!f) return;
+    if ("BarcodeDetector" in window) {
+      try {
+        const bitmap = await createImageBitmap(f);
+        const det = bcDetector || new BarcodeDetector({ formats: ["code_39", "code_128", "ean_13", "qr_code"] });
+        const codes = await det.detect(bitmap);
+        if (codes && codes.length && codes[0].rawValue) {
+          showScanResult(codes[0].rawValue.trim());
+          if (status) status.textContent = "Decoded from image: " + codes[0].rawValue.trim();
+          return;
+        }
+      } catch (_) {}
+    }
+    if (status) status.textContent = "Could not auto-decode barcode from image. Please type or scan with USB reader.";
+  };
+
+  window.openWgssBarcodeScanner = function() {
+    window.closeWgssBarcodeScanner();
+    const modal = document.createElement("div");
+    modal.id = "wgssBarcodeScannerModal";
+    modal.className = "wgss-bc-backdrop";
+    modal.innerHTML = `
+      <div class="wgss-bc-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <h3 style="margin:0;color:#1a3d8f;">Student ID Barcode Scanner (${navigator.onLine ? "Online" : "Offline"})</h3>
+          <button type="button" class="danger" onclick="closeWgssBarcodeScanner()">Close</button>
+        </div>
+        <div class="wgss-bc-video-wrap">
+          <video id="wgssBcVideo" autoplay playsinline muted></video>
+          <div id="wgssBcHtml5Reader" style="display:none;width:100%;"></div>
+          <div class="wgss-bc-laser"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" class="success" onclick="wgssBcStartCamera()">Start Camera</button>
+          <button type="button" class="secondary" onclick="document.getElementById('wgssBcFileInput').click()">Upload ID Photo</button>
+          <input type="file" id="wgssBcFileInput" accept="image/*" style="display:none;" onchange="wgssBcScanUploadedImage(event)">
+        </div>
+        <div id="wgssBcStatus" style="font-size:12px;color:#334155;margin-bottom:8px;">Ready. Point camera, use USB barcode scanner, or enter username.</div>
+        <div style="display:flex;gap:6px;">
+          <input type="text" id="wgssBcManualInput" placeholder="Scan with USB reader or type e.g. wk/10A/19/2019" style="flex:1;"
+                 onkeydown="if(event.key==='Enter'){ event.preventDefault(); wgssBcManualLookup(); }">
+          <button type="button" onclick="wgssBcManualLookup()">Recognize</button>
+        </div>
+        <div id="wgssBcResultBox"></div>
+        <div style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b style="font-size:12px;color:#334155;">Recent Scans (Saved Offline)</b>
+            <button type="button" class="secondary" style="font-size:11px;padding:3px 8px;" onclick="localStorage.removeItem('${SCAN_LOG_KEY}');document.getElementById('wgssBcLogList').innerHTML='';">Clear</button>
+          </div>
+          <div id="wgssBcLogList" class="wgss-bc-log-list"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    renderScanLogs();
+    setTimeout(() => {
+      const inp = document.getElementById("wgssBcManualInput");
+      if (inp) inp.focus();
+    }, 100);
+  };
+
+  window.wgssBcManualLookup = function() {
+    const inp = document.getElementById("wgssBcManualInput");
+    if (!inp) return;
+    showScanResult(inp.value);
+    inp.value = "";
+    inp.focus();
+  };
+
+  function injectScannerButton() {
+    const bar = document.getElementById("wgssAdminV2BtnBar");
+    if (bar && !document.getElementById("wgssBarcodeBtn")) {
+      const btn = document.createElement("button");
+      btn.id = "wgssBarcodeBtn";
+      btn.type = "button";
+      btn.className = "telegram";
+      btn.style.cssText = "font-size:12px;padding:6px 10px;";
+      btn.textContent = "Scan Barcode";
+      btn.onclick = window.openWgssBarcodeScanner;
+      bar.appendChild(btn);
+      return;
+    }
+    const header = document.querySelector("header");
+    if (header && !document.getElementById("wgssBarcodeBtn")) {
+      const btn = document.createElement("button");
+      btn.id = "wgssBarcodeBtn";
+      btn.type = "button";
+      btn.className = "telegram";
+      btn.style.cssText = "font-size:12px;padding:6px 10px;";
+      btn.textContent = "Scan Barcode";
+      btn.onclick = window.openWgssBarcodeScanner;
+      const right = header.lastElementChild;
+      if (right && right !== header.firstElementChild) right.prepend(btn);
+      else header.appendChild(btn);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(injectScannerButton, 200));
+  } else {
+    setTimeout(injectScannerButton, 200);
+  }
 })();
 </script>
 
