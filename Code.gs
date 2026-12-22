@@ -61,6 +61,12 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  try { // login sessions are handled outside the long save lock
+    const b = JSON.parse(e.postData.contents);
+    if (b.action === 'session' || b.action === 'release') return jsonResponse(handleSession(b));
+  } catch (err) {
+    return jsonResponse({ ok:false, error:err.toString() });
+  }
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(30000);
@@ -171,7 +177,7 @@ function addStudentRecords(me, payload) {
       if (name === 'reentryRequests') {
         r.status = 'pending';
         if (i < 0) all[name].push(r); else if (all[name][i].status === 'pending') all[name][i] = r;
-      } else if (i < 0) {
+      } else if (i < 0 && !(name === 'results' && r.scheduleId && all[name].some(x => x.username === r.username && x.scheduleId === r.scheduleId))) {
         all[name].push(r);
         const k = me.username + '__' + r.scheduleId, perms = all.reentryPermissions || {};
         if (name === 'results' && perms[k] && perms[k].scope === 'once') delete perms[k];
@@ -211,6 +217,33 @@ function handleSendEmail(body) {
     attachments:[Utilities.newBlob(String(body.fileContent || ''), 'application/octet-stream', 'wgss_exam_package.wgss')]
   });
   return { ok:true };
+}
+
+/* ===== One device per student, and unfinished work that follows them ===== */
+function sessionUser(auth) {
+  if (!auth || !auth.u || !auth.p) return null;
+  const cache = CacheService.getScriptCache(), k = 'auth_' + auth.u;
+  if (cache.get(k) === auth.p) return auth.u;
+  if (!findStudent(auth)) return null;
+  cache.put(k, auth.p, 600);
+  return auth.u;
+}
+function handleSession(body) {
+  const u = sessionUser(body.auth), device = String(body.device || '');
+  if (!u || !device) return { ok:false, error:'auth' };
+  const cache = CacheService.getScriptCache(), k = 'ses_' + u;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const owner = cache.get(k);
+    if (owner && owner !== device) return { ok:false, error:'busy' };
+    if (body.action === 'release') cache.remove(k); else cache.put(k, device, 120); // frees itself after 2 minutes of silence
+  } finally {
+    lock.releaseLock();
+  }
+  const name = 'progress_' + u + '.json';
+  if (body.progress) getDataFile(name).setContent(JSON.stringify(body.progress));
+  return { ok:true, progress:body.claim ? readJsonFile(name) : null };
 }
 
 /* ===== Sheet-based actions ===== */

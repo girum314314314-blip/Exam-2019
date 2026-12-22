@@ -7,7 +7,7 @@ const ADMIN=false, real=window.fetch.bind(window);
 let creds=null, key=sessionStorage.getItem('wgss_staff_key')||'', asked=false;
 const school=u=>typeof DEFAULT_GMAIL_SYNC_URL==='string'&&String(u).split('?')[0]===DEFAULT_GMAIL_SYNC_URL.split('?')[0];
 const student=()=>{const u=document.getElementById('loginUser')?.value.trim(),p=document.getElementById('loginPass')?.value.trim();if(u&&p)creds={u,p};return window.wgssCreds||creds};
-const send=(url,body)=>real(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+const send=(url,body)=>real(url,{signal:AbortSignal.timeout?.(30000),method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
 window.fetch=async(url,o={})=>{
  if(!school(url))return real(url,o);
  const body=o.body?JSON.parse(o.body):{action:new URL(url).searchParams.get('action')||'ping'};
@@ -1741,5 +1741,58 @@ if(!ADMIN){const am={'Student Login':'የተማሪ መግቢያ','Username':'የ
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
+<script>
+(()=>{
+let device=localStorage.getItem('wgss_dev');
+if(!device){device=Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('wgss_dev',device)}
+let auth=null,sent='',lost=false;
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const stamp=x=>x?.lastSavedAt||0;
+const work=()=>Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('wgss_exam_state_'+auth.u+'_')||k.startsWith('wgss_ws_draft_'+auth.u+'_')).map(k=>[k,read(k)]));
+const call=async o=>(await window.wgssGuard.send(getExamCloudUrl(),Object.assign({action:'session',auth,device},o))).json();
+const message=t=>{const e=document.getElementById('loginError');if(e){e.style.color='red';e.textContent=t}};
+
+const login=window.authenticateStudentWithCameraPhoto;
+window.authenticateStudentWithCameraPhoto=async()=>{
+ const name=document.getElementById('loginUser')?.value.trim();
+ const saved=(read('wgss_offline_users')||{})[name];
+ if(saved){const list=read('wgss_students')||[];if(!list.some(x=>x.username===name))localStorage.setItem('wgss_students',JSON.stringify(list.concat(saved)))}
+ const stu=await login();if(!stu)return null;
+ auth=window.wgssGuard.student();lost=false;
+ try{if(!navigator.onLine)throw 0;const r=await call({claim:true});
+  if(r.error==='busy'){message('This account is open on another device. Log out there, or wait 2 minutes.');auth=null;return null}
+  if(!r.ok){message('The password was not accepted by the school cloud.');auth=null;return null}
+  Object.entries(r.progress||{}).forEach(([k,v])=>{if(stamp(v)>stamp(read(k)))localStorage.setItem(k,JSON.stringify(v))});
+  const users=read('wgss_offline_users')||{};users[stu.username]=stu;localStorage.setItem('wgss_offline_users',JSON.stringify(users));
+  return stu;
+ }catch(e){
+  // no internet: login() has already checked the password against the data stored on this device
+  message('Offline. Using the data stored on this device. Your work will be sent later.');return stu}
+};
+
+async function beat(){if(!auth||lost)return;
+ try{const all=work(),text=JSON.stringify(all);
+  const r=await call(text===sent?{}:{progress:all});
+  if(r.ok)sent=text;
+  else if(r.error==='busy'){lost=true;auth=null;alert('Your account is now open on another device.');window.allowUnload=true;location.reload()}
+ }catch(e){}}
+setInterval(beat,20000);
+
+const logout=window.studentLogoutSaveProgress;
+window.studentLogoutSaveProgress=async()=>{
+ if(auth){saveCurrentAnswer();saveExamState('logout');await beat();try{await call({action:'release'})}catch(e){}}
+ logout();
+};
+
+const draftKey=()=>'wgss_ws_draft_'+wsCurrentStudent.username+'_'+wsSelectedWorksheet.id;
+const keep=window.saveCurrentWsAnswer;
+window.saveCurrentWsAnswer=()=>{keep();if(wsCurrentStudent&&wsSelectedWorksheet)localStorage.setItem(draftKey(),JSON.stringify({answers:wsStudentAnswers,checked:wsCheckedFlags,index:wsCurrentIndex,lastSavedAt:Date.now()}))};
+const openWs=window.openWorksheetWorkspace;
+window.openWorksheetWorkspace=id=>{openWs(id);if(!wsCurrentStudent||!wsSelectedWorksheet)return;const d=read(draftKey());
+ if(d&&!d.done){wsStudentAnswers=d.answers;wsCheckedFlags=d.checked;wsCurrentIndex=d.index;renderSingleWsQuestion()}};
+const submitWs=window.submitWorksheetAnswers;
+window.submitWorksheetAnswers=e=>{const k=wsCurrentStudent&&draftKey();submitWs(e);if(k)localStorage.setItem(k,JSON.stringify({done:true,lastSavedAt:Date.now()}));beat()};
+setInterval(()=>{const v=document.getElementById('wsWorkspaceView');if(auth&&v&&!v.classList.contains('hidden'))window.saveCurrentWsAnswer()},5000);
+})();</script>
 </body>
 </html>

@@ -7,7 +7,7 @@ const ADMIN=true, real=window.fetch.bind(window);
 let creds=null, key=sessionStorage.getItem('wgss_staff_key')||'', asked=false;
 const school=u=>typeof DEFAULT_GMAIL_SYNC_URL==='string'&&String(u).split('?')[0]===DEFAULT_GMAIL_SYNC_URL.split('?')[0];
 const student=()=>{const u=document.getElementById('loginUser')?.value.trim(),p=document.getElementById('loginPass')?.value.trim();if(u&&p)creds={u,p};return window.wgssCreds||creds};
-const send=(url,body)=>real(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+const send=(url,body)=>real(url,{signal:AbortSignal.timeout?.(30000),method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
 window.fetch=async(url,o={})=>{
  if(!school(url))return real(url,o);
  const body=o.body?JSON.parse(o.body):{action:new URL(url).searchParams.get('action')||'ping'};
