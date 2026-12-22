@@ -3707,7 +3707,18 @@ function loadAll() {
 const ADMIN=true, K='wgss_addon_v1';
 const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const data=()=>Object.assign({att:{},notices:[],explain:{}},rd(K,{}));
-const put=d=>{try{localStorage.setItem(K,JSON.stringify(d))}catch(e){alert('Storage is full. Nothing was saved.')}};
+const write=d=>{try{localStorage.setItem(K,JSON.stringify(d))}catch(e){alert('Storage is full. Nothing was saved.')}};
+let timer;
+const put=d=>{write(d);if(isAdmin){localStorage.setItem(K+'_dirty',Date.now());clearTimeout(timer);timer=setTimeout(sync,2000)}};
+async function sync(){try{
+ const f=ADMIN?window.getAdminSyncUrl:window.getExamCloudUrl,url=f&&f();if(!url)return;
+ const mark=localStorage.getItem(K+'_dirty');
+ if(mark){const r=await(await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveAddon',payload:data()})})).json();
+  if(!r.ok)return;if(localStorage.getItem(K+'_dirty')===mark)localStorage.removeItem(K+'_dirty')}
+ const j=await(await fetch(url+(url.includes('?')?'&':'?')+'action=loadAddon')).json();
+ if(!j.ok||!j.payload||localStorage.getItem(K+'_dirty'))return;
+ const c=j.payload,d=data();Object.keys(c.att).forEach(k=>d.att[k]=Object.assign(d.att[k]||{},c.att[k]));
+ Object.assign(d.explain,c.explain);d.notices=c.notices;write(d)}catch(e){}}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const el=(t,h,c)=>{const e=document.createElement(t);e.innerHTML=h||'';if(c)e.className=c;return e};
 const stu=()=>rd('wgss_students',[]), res=()=>rd('wgss_results',[]);
@@ -3818,6 +3829,7 @@ function staff(){const u=prompt('Admin or teacher username');if(!u)return;const 
 const b=el('button',ADMIN?'Attendance and tools':'Notices and my record');b.id='xb';
 b.onclick=()=>{if(window.examActiveLock)return alert('Finish your exam first.');ADMIN?staff():open([['Notices',notices],['My record',mine],['Load school file',files]])};
 document.body.append(b);
+sync();addEventListener('online',sync);
 
 if(!ADMIN){const am={'Student Login':'የተማሪ መግቢያ','Username':'የተጠቃሚ ስም','Password':'የይለፍ ቃል','Log Out':'ውጣ','Previous':'ቀዳሚ','Next':'ቀጣይ','Submit Exam':'ፈተናውን አስገባ'};
  let on=false;const l=btn('አማርኛ',()=>{on=!on;const map=on?am:Object.fromEntries(Object.entries(am).map(([a,c])=>[c,a]));
