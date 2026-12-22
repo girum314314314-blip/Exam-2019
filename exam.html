@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+(()=>{
+const ADMIN=false, real=window.fetch.bind(window);
+let creds=null, key=sessionStorage.getItem('wgss_staff_key')||'', asked=false;
+const school=u=>typeof DEFAULT_GMAIL_SYNC_URL==='string'&&String(u).split('?')[0]===DEFAULT_GMAIL_SYNC_URL.split('?')[0];
+const student=()=>{const u=document.getElementById('loginUser')?.value.trim(),p=document.getElementById('loginPass')?.value.trim();if(u&&p)creds={u,p};return window.wgssCreds||creds};
+const send=(url,body)=>real(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+window.fetch=async(url,o={})=>{
+ if(!school(url))return real(url,o);
+ const body=o.body?JSON.parse(o.body):{action:new URL(url).searchParams.get('action')||'ping'};
+ const go=()=>send(String(url).split('?')[0],Object.assign(body,ADMIN?{key}:{auth:student()}));
+ let r=await go();
+ if(ADMIN){const j=await r.clone().json();
+  if((j.partial||j.error==='auth')&&!asked){asked=true;key=prompt('Staff cloud key')||'';sessionStorage.setItem('wgss_staff_key',key);r=await go()}
+  const k=await r.clone().json();
+  if(k.partial||k.error==='auth'){sessionStorage.removeItem('wgss_staff_key');return new Response('{"ok":false,"error":"auth"}')}}
+ else if(body.action==='load'){const j=await r.clone().json();if(j.payload&&j.payload.students)localStorage.setItem('wgss_partial','1')}
+ return r;
+};
+window.wgssGuard={send,student};
+})();</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
@@ -1551,19 +1573,53 @@ function renderStudentResultsAndCharts() {
 
 <script>
 (()=>{
+const ADMIN=false;
+if(ADMIN){
+ /* This browser holds one student's copy: get the full data back before anything is saved. */
+ if(localStorage.getItem('wgss_partial')){const push=window.pushToGmailStorage;window.pushToGmailStorage=async()=>{};
+  addEventListener('load',async()=>{if(await window.pullFromGmailStorage(true)){localStorage.removeItem('wgss_partial');location.reload()}else alert('Cloud data is not loaded, so saving to the cloud is off. Reload and enter the staff key.')})}
+ return;
+}
+const Q='wgss_outbox', read=()=>JSON.parse(localStorage.getItem(Q)||'[]');
+const note=document.createElement('div');note.style.cssText='position:fixed;top:0;left:0;right:0;z-index:100000;padding:8px;text-align:center;background:#ffe714;color:#000;display:none';document.body.append(note);
+const show=t=>{note.textContent=t;note.style.display=t?'block':'none'};
+let busy=false;
+async function flush(){if(busy)return;busy=true;
+ try{for(const item of read()){show('Sending your work to the school cloud. Keep this page open.');
+  const j=await(await window.wgssGuard.send(getExamCloudUrl(),{action:'save',auth:item.auth,payload:item.payload})).json();
+  if(!j.ok)throw 0;
+  localStorage.setItem(Q,JSON.stringify(read().filter(x=>x.id!==item.id)));show('Saved to the school cloud.');setTimeout(()=>show(''),5000)}}
+ catch(e){show('Not yet saved to the cloud. It will try again. Tell your teacher if this stays.')}
+ busy=false}
+window.pushStudentUpdateToCloud=()=>{const auth=window.wgssGuard.student();if(!auth)return;
+ const own=k=>JSON.parse(localStorage.getItem(k)||'[]').filter(r=>(r.username||r.leaderUsername)===auth.u);
+ const q=read();q.push({id:Date.now()+'_'+Math.random(),auth,payload:{results:own('wgss_results'),worksheetSubmissions:own('wgss_worksheet_submissions'),groupSubmissions:own('wgss_group_submissions'),reentryRequests:own('wgss_reentry_requests')}});
+ localStorage.setItem(Q,JSON.stringify(q));flush()};
+flush();setInterval(flush,20000);addEventListener('online',flush);
+})();</script>
+<script>
+(()=>{
 const ADMIN=false, K='wgss_addon_v1';
 const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const data=()=>Object.assign({att:{},notices:[],explain:{}},rd(K,{}));
 const write=d=>{try{localStorage.setItem(K,JSON.stringify(d))}catch(e){alert('Storage is full. Nothing was saved.')}};
-let timer;
-const put=d=>{write(d);if(isAdmin){localStorage.setItem(K+'_dirty',Date.now());clearTimeout(timer);timer=setTimeout(sync,2000)}};
-async function sync(){try{
+let timer,chain=Promise.resolve();
+const P=K+'_pending', nid=n=>[n.d,n.g||'',n.t].join('|'), pend=()=>Object.assign({att:{},explain:{},add:[],del:[]},rd(P,{}));
+const put=d=>{const old=data();write(d);if(!isAdmin)return;const q=pend();
+ Object.entries(d.att).forEach(([day,m])=>Object.entries(m).forEach(([u,c])=>{if(old.att[day]?.[u]!==c)(q.att[day]||={})[u]=c}));
+ Object.entries(d.explain).forEach(([k,v])=>{if(old.explain[k]!==v)q.explain[k]=v});
+ const had=old.notices.map(nid),has=d.notices.map(nid);
+ d.notices.filter(n=>!had.includes(nid(n))).forEach(n=>{q.add.push(n);q.del=q.del.filter(x=>x!==nid(n))});
+ had.filter(x=>!has.includes(x)).forEach(x=>{q.del.push(x);q.add=q.add.filter(n=>nid(n)!==x)});
+ localStorage.setItem(P,JSON.stringify(q));clearTimeout(timer);timer=setTimeout(sync,500)};
+const sync=()=>chain=chain.then(run);
+async function run(){try{
  const f=ADMIN?window.getAdminSyncUrl:window.getExamCloudUrl,url=f&&f();if(!url)return;
- const mark=localStorage.getItem(K+'_dirty');
- if(mark){const r=await(await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveAddon',payload:data()})})).json();
-  if(!r.ok)return;if(localStorage.getItem(K+'_dirty')===mark)localStorage.removeItem(K+'_dirty')}
+ const sent=localStorage.getItem(P);
+ if(sent){const r=await(await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveAddon',payload:JSON.parse(sent)})})).json();
+  if(!r.ok)return;if(localStorage.getItem(P)===sent)localStorage.removeItem(P)}
  const j=await(await fetch(url+(url.includes('?')?'&':'?')+'action=loadAddon')).json();
- if(!j.ok||!j.payload||localStorage.getItem(K+'_dirty'))return;
+ if(!j.ok||!j.payload||localStorage.getItem(P))return;
  const c=j.payload,d=data();Object.keys(c.att).forEach(k=>d.att[k]=Object.assign(d.att[k]||{},c.att[k]));
  Object.assign(d.explain,c.explain);d.notices=c.notices;write(d)}catch(e){}}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -1600,9 +1656,9 @@ function attendance(){
  const date=el('input');date.type='date';date.value=today();add(date);
  const list=el('div'),pick=classPicker(()=>draw());
  const words={P:'Present',A:'Absent',L:'Late',E:'Excused'};
- const setAll=()=>{const d=data(),day=d.att[date.value]||={};pick().forEach(s=>day[s.username]||='P');put(d);draw()};
+ const setAll=async()=>{await sync();const d=data(),day=d.att[date.value]||={};pick().forEach(s=>day[s.username]||='P');put(d);draw()};
  const rolls=el('input');rolls.placeholder='Absent roll numbers: 3, 7, 12';
- add(rolls,btn('Save absent, others present',()=>{const all=pick();if(new Set(all.map(s=>s.grade+'|'+s.section)).size!==1)return alert('Choose one grade and one section first.');
+ add(rolls,btn('Save absent, others present',async()=>{await sync();const all=pick();if(new Set(all.map(s=>s.grade+'|'+s.section)).size!==1)return alert('Choose one grade and one section first.');
   const want=rolls.value.split(/[\s,]+/).filter(Boolean).map(Number),have=all.map(s=>Number(s.roll)),bad=want.filter(n=>!have.includes(n));
   if(bad.length)return alert('No student with roll number: '+bad.join(', '));
   const d=data(),day=d.att[date.value]||={};all.forEach(s=>day[s.username]=want.includes(Number(s.roll))?'A':'P');put(d);rolls.value='';draw()}));
@@ -1614,7 +1670,7 @@ function attendance(){
   list.append(el('p',`${all.length} students, ${n('P')} present, ${n('A')} absent, ${n('L')} late`));
   all.forEach(s=>{const c=day[s.username],row=el('div',`<span>${esc(s.roll||'')} ${esc(name(s))}</span><span></span>`,'r '+(c||''));
    Object.entries(words).forEach(([k,w])=>{const b=btn(w,()=>{const d=data();(d.att[date.value]||={})[s.username]=k;put(d);draw()});if(c===k){b.style.background='#00387a';b.style.color='#fff'}row.lastChild.append(b)});list.append(row)})}
- date.onchange=draw;draw();
+ date.onchange=draw;draw();sync().then(draw);
 }
 
 function rows(list){
@@ -1659,7 +1715,7 @@ function files(){const f=el('input');f.type='file';f.accept='.json';
  add(el('p','Load a school file to copy notices, attendance and explanations to this device:'),f)}
 
 function mine(){const u=el('input'),p=el('input'),out=el('div');u.placeholder='Student username';p.placeholder='Password';p.type='password';
- add(el('p','For students and parents.'),u,p,btn('Show record',()=>{const s=stu().find(s=>s.username===u.value.trim()&&s.password===p.value);
+ add(el('p','For students and parents.'),u,p,btn('Show record',async()=>{window.wgssCreds={u:u.value.trim(),p:p.value};await window.pullExamDataFromCloud(false);await sync();window.wgssCreds=null;const s=stu().find(s=>s.username===u.value.trim()&&s.password===p.value);
   if(!s)return out.innerHTML='<p>Username or password is wrong.</p>';
   const d=data(),days=Object.values(d.att).map(x=>x[s.username]),n=c=>days.filter(x=>x===c).length;
   out.innerHTML=`<h3>${esc(name(s))}</h3><p>Attendance: ${n('P')} present, ${n('A')} absent, ${n('L')} late, ${n('E')} excused</p>`;

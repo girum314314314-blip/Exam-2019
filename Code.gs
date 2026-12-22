@@ -3,7 +3,7 @@
  * Setup: paste into Code.gs, run setupSheets() once, then deploy as a web app
  * (Execute as: Me, Who has access: Anyone).
  * Optional Script Properties (Project Settings):
- *   ADMIN_KEY       - needed for the sheet admin actions; if unset they stay disabled
+ *   ADMIN_KEY       - REQUIRED: a long secret that staff type on the admin page
  *   ALLOWED_EMAILS  - comma-separated addresses that may receive the exam package
  */
 const SHEET_NAMES = { STUDENTS:'Students', EXAMS:'Exams', QUESTIONS:'Questions', RESULTS:'Results', SETTINGS:'Settings', LOGS:'Logs' };
@@ -48,8 +48,6 @@ function doGet(e) {
     if (PROTECTED.includes(action) && !isAdminKey(p.key)) return jsonResponse({ ok:false, error:'Not allowed.' });
     switch (action) {
       case 'ping': return jsonResponse({ ok:true, message:'WGSSS Exam API is online', timestamp:new Date().toISOString() });
-      case 'load': return jsonResponse({ ok:true, payload:readJsonFile(SYSTEM_FILE) });
-      case 'loadAddon': return jsonResponse({ ok:true, payload:readJsonFile(ADDON_FILE) });
       case 'getSettings': return jsonResponse({ ok:true, settings:getAllSettings() });
       case 'getExams': return jsonResponse({ ok:true, exams:getSheetDataAsObjects(SHEET_NAMES.EXAMS) });
       case 'getResults': return jsonResponse({ ok:true, results:getSheetDataAsObjects(SHEET_NAMES.RESULTS) });
@@ -69,10 +67,16 @@ function doPost(e) {
     const body = e.postData && e.postData.contents ? JSON.parse(e.postData.contents) : {};
     const action = body.action || '';
     if (PROTECTED.includes(action) && !isAdminKey(body.key)) return jsonResponse({ ok:false, error:'Not allowed.' });
+    const staff = isAdminKey(body.key);
+    const me = staff ? null : findStudent(body.auth);
     switch (action) {
-      case 'save': return jsonResponse(handleSaveSystem(body));
-      case 'saveAddon': return jsonResponse(handleSaveAddon(body));
-      case 'sendEmailAttachment': return jsonResponse(handleSendEmail(body));
+      case 'load': return jsonResponse({ ok:true, partial:!staff, payload:staff ? readJsonFile(SYSTEM_FILE) : studentView(me) });
+      case 'loadAddon': return jsonResponse({ ok:true, payload:addonView(staff, me) });
+      case 'save':
+        if (staff) return jsonResponse(handleSaveSystem(body));
+        return jsonResponse(me ? addStudentRecords(me, body.payload || {}) : { ok:false, error:'auth' });
+      case 'saveAddon': return jsonResponse(staff ? handleSaveAddon(body) : { ok:false, error:'auth' });
+      case 'sendEmailAttachment': return jsonResponse(staff ? handleSendEmail(body) : { ok:false, error:'auth' });
       case 'studentLogin': return jsonResponse(handleStudentLogin(body));
       case 'submitExam': return jsonResponse(handleSubmitExam(body));
       case 'saveExamConfig': return jsonResponse(handleSaveExamConfig(body));
@@ -106,19 +110,95 @@ function readJsonFile(name) {
   const id = PropertiesService.getScriptProperties().getProperty(name);
   return id ? JSON.parse(DriveApp.getFileById(id).getBlob().getDataAsString()) : null;
 }
+const LISTS = ['results','worksheetSubmissions','groupSubmissions','reentryRequests'];
+function owner(r) { return r && (r.username || r.leaderUsername); }
+function rowKey(r) { return r.id + '|' + owner(r); }
+
 function handleSaveSystem(body) {
   if (!body.payload || typeof body.payload !== 'object') return { ok:false, error:'No data.' };
-  const merged = Object.assign({}, readJsonFile(SYSTEM_FILE) || {}, body.payload);
+  const old = readJsonFile(SYSTEM_FILE) || {};
+  const merged = Object.assign({}, old, body.payload);
+  LISTS.forEach(name => { // keep records that arrived while staff were saving
+    const map = new Map();
+    (old[name] || []).concat(body.payload[name] || []).forEach(r => {
+      const p = map.get(rowKey(r));
+      if (!p || (r.updatedAt || 0) >= (p.updatedAt || 0)) map.set(rowKey(r), r);
+    });
+    merged[name] = Array.from(map.values());
+  });
   getDataFile(SYSTEM_FILE).setContent(JSON.stringify(merged));
   return { ok:true };
 }
+
+function findStudent(auth) {
+  if (!auth || !auth.u || !auth.p) return null;
+  const cache = CacheService.getScriptCache(), k = 'fail_' + auth.u;
+  const fails = Number(cache.get(k) || 0);
+  if (fails >= 10) return null; // wait 10 minutes after 10 wrong passwords
+  const list = (readJsonFile(SYSTEM_FILE) || {}).students || [];
+  const s = list.find(x => x.username === auth.u && String(x.password) === auth.p && x.active !== false);
+  if (!s) cache.put(k, String(fails + 1), 600);
+  return s || null;
+}
+
+/** What a student (or a visitor who is not logged in) may receive. */
+function studentView(me) {
+  const all = readJsonFile(SYSTEM_FILE);
+  if (!all) return null;
+  const out = {};
+  ['markSettings','examSchedules','examMasterEnabled','reentryMode','extraTime'].forEach(k => { if (k in all) out[k] = all[k]; });
+  if (!me) return out;
+  const u = me.username;
+  const mine = list => (list || []).filter(r => owner(r) === u);
+  const myGrade = list => (list || []).filter(q => !q.grade || q.grade === 'ALL' || String(q.grade) === String(me.grade));
+  out.students = [me];
+  ['questions','worksheets','groupExercises'].forEach(k => out[k] = myGrade(all[k]));
+  LISTS.forEach(k => out[k] = mine(all[k]));
+  out.groupSubmissions = (all.groupSubmissions || []).filter(r => JSON.stringify(r).includes('"' + u + '"'));
+  out.reentryPermissions = {};
+  Object.keys(all.reentryPermissions || {}).forEach(k => { if (k.indexOf(u + '__') === 0) out.reentryPermissions[k] = all.reentryPermissions[k]; });
+  if (me.photoId && all.photos && all.photos[me.photoId]) out.photos = { [me.photoId]: all.photos[me.photoId] };
+  return out;
+}
+
+/** Students can only add their own records, never replace marks. */
+function addStudentRecords(me, payload) {
+  const all = readJsonFile(SYSTEM_FILE) || {};
+  LISTS.forEach(name => {
+    all[name] = all[name] || [];
+    (payload[name] || []).filter(r => r && r.id && owner(r) === me.username).forEach(r => {
+      const i = all[name].findIndex(x => rowKey(x) === rowKey(r));
+      if (name === 'reentryRequests') {
+        r.status = 'pending';
+        if (i < 0) all[name].push(r); else if (all[name][i].status === 'pending') all[name][i] = r;
+      } else if (i < 0) {
+        all[name].push(r);
+        const k = me.username + '__' + r.scheduleId, perms = all.reentryPermissions || {};
+        if (name === 'results' && perms[k] && perms[k].scope === 'once') delete perms[k];
+      }
+    });
+  });
+  getDataFile(SYSTEM_FILE).setContent(JSON.stringify(all));
+  return { ok:true };
+}
+
+function addonView(staff, me) {
+  const x = readJsonFile(ADDON_FILE);
+  if (!x || staff) return x;
+  const att = {};
+  if (me) Object.keys(x.att).forEach(d => { if (x.att[d][me.username]) att[d] = { [me.username]: x.att[d][me.username] }; });
+  return { att:att, notices:x.notices || [], explain:me ? x.explain || {} : {} };
+}
+
 function handleSaveAddon(body) {
-  const x = body.payload;
-  if (!x || !x.att || !Array.isArray(x.notices)) return { ok:false, error:'No data.' };
-  const old = readJsonFile(ADDON_FILE) || { att:{}, explain:{} };
+  const x = body.payload; // only what changed on that device
+  if (!x || !x.att || !Array.isArray(x.add) || !Array.isArray(x.del)) return { ok:false, error:'Update this page.' };
+  const old = readJsonFile(ADDON_FILE) || { att:{}, explain:{}, notices:[] };
+  const id = n => [n.d, n.g || '', n.t].join('|');
   Object.keys(x.att).forEach(day => { old.att[day] = Object.assign(old.att[day] || {}, x.att[day]); });
   old.explain = Object.assign(old.explain || {}, x.explain || {});
-  old.notices = x.notices;
+  const drop = x.del.concat(x.add.map(id));
+  old.notices = x.add.slice().reverse().concat((old.notices || []).filter(n => !drop.includes(id(n))));
   getDataFile(ADDON_FILE).setContent(JSON.stringify(old));
   return { ok:true };
 }
