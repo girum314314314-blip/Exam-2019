@@ -1549,5 +1549,129 @@ function renderStudentResultsAndCharts() {
 })();
 </script>
 
+<script>
+(()=>{
+const ADMIN=false, K='wgss_addon_v1';
+const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const data=()=>Object.assign({att:{},notices:[],explain:{}},rd(K,{}));
+const put=d=>{try{localStorage.setItem(K,JSON.stringify(d))}catch(e){alert('Storage is full. Nothing was saved.')}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const el=(t,h,c)=>{const e=document.createElement(t);e.innerHTML=h||'';if(c)e.className=c;return e};
+const stu=()=>rd('wgss_students',[]), res=()=>rd('wgss_results',[]);
+const name=s=>`${s.first||''} ${s.father||''}`.trim();
+const uniq=a=>[...new Set(a.map(String))].sort();
+const save=(n,t)=>{const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t]));a.download=n;a.click()};
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let box,body,isAdmin=false;
+
+document.head.append(el('style',`#xb{position:fixed;left:12px;bottom:12px;z-index:99998;padding:12px 16px;border:0;border-radius:24px;background:#00387a;color:#ffe714;font-weight:700}
+#xo{position:fixed;inset:0;z-index:99999;background:#fff;color:#0b1f3a;overflow:auto;padding:12px;font:15px system-ui}
+#xo button,#xo input,#xo select,#xo textarea{font:inherit;width:auto;margin:3px;padding:8px 10px;border:1px solid #0052a8;border-radius:6px;background:#fff;color:#0b1f3a}
+#xo textarea{width:100%;box-sizing:border-box}#xo table{width:100%;border-collapse:collapse}#xo td,#xo th{border:1px solid #cbd5e1;padding:6px;text-align:left;color:#0b1f3a;background:#fff}
+#xo .r{display:flex;flex-wrap:wrap;align-items:center;box-sizing:border-box;border:1px solid #cbd5e1;justify-content:space-between;width:100%;margin:4px 0;padding:14px}#xo .P{background:#dcfce7}#xo .A{background:#fee2e2}#xo .L{background:#fef9c3}#xo .E{background:#dbeafe}`));
+
+function open(tabs){
+ box?.remove();box=el('div','<button id="xc">Close</button><nav></nav><div></div>');box.id='xo';document.body.append(box);
+ box.querySelector('#xc').onclick=()=>box.remove();body=box.lastChild;
+ for(const [n,f] of tabs){const b=el('button',n);b.onclick=()=>{body.innerHTML='';f()};box.querySelector('nav').append(b)}
+ body.innerHTML='';tabs[0][1]();
+}
+const add=(...a)=>body.append(...a);
+const select=(label,vals)=>{const s=el('select',`<option value="">${label}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join(''));return s};
+const btn=(t,f)=>{const b=el('button',t);b.onclick=f;return b};
+function classPicker(onchange){
+ const g=select('All grades',uniq(stu().map(s=>s.grade))),s=select('All sections',uniq(stu().map(s=>s.section||'')).filter(Boolean));
+ g.onchange=s.onchange=onchange;add(g,s);
+ return()=>stu().filter(x=>(!g.value||String(x.grade)===g.value)&&(!s.value||String(x.section)===s.value)).sort((a,b)=>name(a).localeCompare(name(b)));
+}
+
+function attendance(){
+ const date=el('input');date.type='date';date.value=today();add(date);
+ const list=el('div'),pick=classPicker(()=>draw());
+ const words={P:'Present',A:'Absent',L:'Late',E:'Excused'};
+ const setAll=()=>{const d=data(),day=d.att[date.value]||={};pick().forEach(s=>day[s.username]||='P');put(d);draw()};
+ const rolls=el('input');rolls.placeholder='Absent roll numbers: 3, 7, 12';
+ add(rolls,btn('Save absent, others present',()=>{const all=pick();if(new Set(all.map(s=>s.grade+'|'+s.section)).size!==1)return alert('Choose one grade and one section first.');
+  const want=rolls.value.split(/[\s,]+/).filter(Boolean).map(Number),have=all.map(s=>Number(s.roll)),bad=want.filter(n=>!have.includes(n));
+  if(bad.length)return alert('No student with roll number: '+bad.join(', '));
+  const d=data(),day=d.att[date.value]||={};all.forEach(s=>day[s.username]=want.includes(Number(s.roll))?'A':'P');put(d);rolls.value='';draw()}));
+ add(btn('Mark the rest present',setAll),btn('Download month (CSV)',()=>{
+  const d=data(),m=date.value.slice(0,7),days=Object.keys(d.att).filter(x=>x.startsWith(m));
+  save(`attendance-${m}.csv`,'Username,Name,Grade,Section,Present,Absent,Late,Excused\n'+pick().map(s=>[s.username,name(s),s.grade,s.section,...'PALE'.split('').map(c=>days.filter(x=>d.att[x][s.username]===c).length)].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n'))}),el('p','Tap Present, Absent, Late or Excused beside a name. Changes save automatically.'),list);
+ function draw(){const day=data().att[date.value]||{};list.innerHTML='';
+  const all=pick(),n=c=>all.filter(s=>day[s.username]===c).length;
+  list.append(el('p',`${all.length} students, ${n('P')} present, ${n('A')} absent, ${n('L')} late`));
+  all.forEach(s=>{const c=day[s.username],row=el('div',`<span>${esc(s.roll||'')} ${esc(name(s))}</span><span></span>`,'r '+(c||''));
+   Object.entries(words).forEach(([k,w])=>{const b=btn(w,()=>{const d=data();(d.att[date.value]||={})[s.username]=k;put(d);draw()});if(c===k){b.style.background='#00387a';b.style.color='#fff'}row.lastChild.append(b)});list.append(row)})}
+ date.onchange=draw;draw();
+}
+
+function rows(list){
+ const all=res();
+ const out=list.map(s=>{const by={};all.filter(r=>r.username===s.username).forEach(r=>(by[r.subject]||=[]).push(+r.percent||0));
+  const subs=Object.entries(by).map(([k,v])=>[k,Math.round(v.reduce((a,b)=>a+b,0)/v.length)]);
+  const total=subs.reduce((a,x)=>a+x[1],0);return{s,subs,total,avg:subs.length?+(total/subs.length).toFixed(1):null}});
+ out.forEach(r=>{const peers=out.filter(o=>String(o.s.grade)===String(r.s.grade)&&o.s.section===r.s.section&&o.avg!==null);r.of=peers.length;r.rank=r.avg===null?'-':1+peers.filter(o=>o.avg>r.avg).length});
+ return out.sort((a,b)=>(b.avg??-1)-(a.avg??-1));
+}
+function card(r){const w=window.open('');if(!w)return alert('Allow pop-ups to print report cards.');
+ w.document.write(`<title>Report card</title><style>body{font:15px system-ui;padding:24px}td,th{border:1px solid #333;padding:6px 14px}table{border-collapse:collapse;width:100%}</style><img src="${new URL('wolkite.jpeg',location.href)}" width="90" onerror="this.remove()"><h2>Wolkite Secondary School report card</h2><p>${esc(name(r.s))} (${esc(r.s.username)}), Grade ${esc(r.s.grade)} ${esc(r.s.section)}</p><table><tr><th>Subject</th><th>Average %</th></tr>${r.subs.map(x=>`<tr><td>${esc(x[0])}</td><td>${x[1]}</td></tr>`).join('')}</table><p>Total: ${r.total}. Average: ${r.avg??'-'}. Section rank: ${r.rank} of ${r.of}.</p><p>Teacher: ________ Director: ________</p>`);w.document.close();setTimeout(()=>w.print(),500)}
+function ranking(){const t=el('div'),pick=classPicker(()=>draw());add(el('p','Rank is within each section, by average of subject averages from online exam results.'),t);
+ function draw(){t.innerHTML='<table><tr><th>Rank</th><th>Name</th><th>Class</th><th>Average</th><th></th></tr></table>';rows(pick()).forEach(r=>{const tr=el('tr',`<td>${r.rank}</td><td>${esc(name(r.s))}</td><td>${esc(r.s.grade)} ${esc(r.s.section)}</td><td>${r.avg??'-'}</td><td></td>`);tr.lastChild.append(btn('Print card',()=>card(r)));t.firstChild.append(tr)})}draw()}
+
+function analysis(){const m={};res().forEach(r=>(r.questions||[]).forEach((q,i)=>{const k=r.subject+'|'+q.question,x=m[k]||={s:r.subject,q:q.question,n:0,w:0};x.n++;if((r.answers||[])[i]!==q.correct)x.w++}));
+ add(el('p','Hardest questions first.'),el('table','<tr><th>Subject</th><th>Question</th><th>Wrong</th></tr>'+Object.values(m).sort((a,b)=>b.w/b.n-a.w/a.n).map(x=>`<tr><td>${esc(x.s)}</td><td>${esc(x.q)}</td><td>${Math.round(100*x.w/x.n)}% of ${x.n}</td></tr>`).join('')))}
+
+function explain(){const qs=rd('wgss_questions',[]),sel=select('Choose a question',uniq(qs.map(q=>q.question))),t=el('textarea');t.rows=4;
+ sel.onchange=()=>t.value=data().explain[sel.value]||'';sel.style.maxWidth='100%';
+ add(el('p','Students see an explanation after they submit, so add it only when everyone has finished.'),sel,t,btn('Save explanation',()=>{if(!sel.value)return;const d=data();d.explain[sel.value]=t.value.trim();put(d);alert('Saved')}))}
+
+function notices(){const list=el('div'),grades=['9','10','11','12'];
+ const opts=(e,all)=>{e.innerHTML=`<option value="">${all}</option>`+grades.map(g=>`<option value="${g}">Grade ${g}</option>`).join('');return e};
+ if(isAdmin){const to=opts(el('select'),'For all grades'),t=el('textarea');t.placeholder='Notice or timetable, for example: Monday, Maths exam, 8:30';
+  add(to,t,btn('Post notice',()=>{if(!t.value.trim())return;const d=data();d.notices.unshift({d:today(),g:to.value,t:t.value.trim()});put(d);t.value='';draw()}),el('hr'))}
+ const f=opts(el('select'),'Browse all notices');f.onchange=()=>draw();add(f,list);
+ function draw(){list.innerHTML='';data().notices.forEach((n,i)=>{if(f.value&&n.g&&n.g!==f.value)return;
+   const p=el('p',`<b>${n.g?'Grade '+esc(n.g):'All grades'}, ${esc(n.d)}</b><br>${esc(n.t).replace(/\n/g,'<br>')}<br>`);
+   if(isAdmin)p.append(btn('Delete',()=>{if(!confirm('Delete this notice?'))return;const d=data();d.notices.splice(i,1);put(d);draw()}));list.append(p)});
+  if(!list.children.length)list.innerHTML='<p>No notices for this choice.</p>'}draw()}
+
+function promote(){const g=select('Grade to promote',['9','10','11']);add(el('p','Moves every student in one grade up a grade. Promote 11 first, then 10, then 9. Download a school file first.'),g,btn('Promote',()=>{
+ if(!g.value)return;const all=stu(),hit=all.filter(s=>String(s.grade).replace(/\D/g,'')===g.value);
+ if(!confirm(`Promote ${hit.length} students from Grade ${g.value}?`))return;
+ hit.forEach(s=>s.grade=typeof s.grade==='number'?s.grade+1:String(s.grade).replace(g.value,+g.value+1));
+ localStorage.setItem('wgss_students',JSON.stringify(all));location.reload()}))}
+
+function files(){const f=el('input');f.type='file';f.accept='.json';
+ f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!x.att||!x.notices)throw 0;put(x);alert('School file loaded')}catch(e){alert('That is not a school file.')}};
+ if(isAdmin)add(btn('Download school file',()=>save('school-file.json',JSON.stringify(data()))));
+ add(el('p','Load a school file to copy notices, attendance and explanations to this device:'),f)}
+
+function mine(){const u=el('input'),p=el('input'),out=el('div');u.placeholder='Student username';p.placeholder='Password';p.type='password';
+ add(el('p','For students and parents.'),u,p,btn('Show record',()=>{const s=stu().find(s=>s.username===u.value.trim()&&s.password===p.value);
+  if(!s)return out.innerHTML='<p>Username or password is wrong.</p>';
+  const d=data(),days=Object.values(d.att).map(x=>x[s.username]),n=c=>days.filter(x=>x===c).length;
+  out.innerHTML=`<h3>${esc(name(s))}</h3><p>Attendance: ${n('P')} present, ${n('A')} absent, ${n('L')} late, ${n('E')} excused</p>`;
+  const access=rd('wgss_student_result_access',{});
+  if(localStorage.getItem('wgss_global_result_access')==='false'||localStorage.getItem('wgss_global_result_access')==='disabled'||access[s.username]===false)return out.append(el('p','Results are not released.'));
+  res().filter(r=>r.username===s.username&&r.showInExamPage!==false).forEach(r=>out.append(el('p',`<b>${esc(r.subject)}: ${esc(r.score)}/${esc(r.total)}</b>`+(r.questions||[]).map((q,i)=>d.explain[q.question]?`<br>${esc(q.question)}<br>Your answer: ${esc((r.answers||[])[i]||'-')}. Correct: ${esc(q.correct)}. ${esc(d.explain[q.question])}`:'').join(''))))}),out)}
+
+function staff(){const u=prompt('Admin or teacher username');if(!u)return;const p=prompt('Password');
+ const ok=l=>rd(l,[]).some(a=>a.username===u.trim()&&a.password===p&&a.active!==false);
+ const boss=ok('wgss_admins');if(!boss&&!ok('wgss_teachers'))return alert('Wrong username or password.');
+ isAdmin=true;const t=[['Attendance',attendance],['Ranking and report cards',ranking],['Question analysis',analysis],['Explanations',explain],['Notices and timetable',notices]];
+ if(boss)t.push(['Promote grade',promote],['School file',files]);open(t)}
+
+const b=el('button',ADMIN?'Attendance and tools':'Notices and my record');b.id='xb';
+b.onclick=()=>{if(window.examActiveLock)return alert('Finish your exam first.');ADMIN?staff():open([['Notices',notices],['My record',mine],['Load school file',files]])};
+document.body.append(b);
+
+if(!ADMIN){const am={'Student Login':'የተማሪ መግቢያ','Username':'የተጠቃሚ ስም','Password':'የይለፍ ቃል','Log Out':'ውጣ','Previous':'ቀዳሚ','Next':'ቀጣይ','Submit Exam':'ፈተናውን አስገባ'};
+ let on=false;const l=btn('አማርኛ',()=>{on=!on;const map=on?am:Object.fromEntries(Object.entries(am).map(([a,c])=>[c,a]));
+  const w=document.createTreeWalker(document.body,4);let n;while(n=w.nextNode()){const k=n.nodeValue.trim();if(map[k])n.nodeValue=n.nodeValue.replace(k,map[k])}l.textContent=on?'English':'አማርኛ'});
+ l.style.cssText='position:fixed;right:12px;bottom:12px;z-index:99998;padding:10px';document.body.append(l)}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
 </body>
 </html>
