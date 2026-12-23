@@ -38,7 +38,7 @@ function setupSheets() {
 
 function isAdminKey(key) {
   const real = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
-  return !!real && key === real;
+  return !!real && String(key || '').trim() === real.trim(); // ignores stray spaces
 }
 
 function doGet(e) {

@@ -12,12 +12,15 @@ window.fetch=async(url,o={})=>{
  if(!school(url))return real(url,o);
  const body=o.body?JSON.parse(o.body):{action:new URL(url).searchParams.get('action')||'ping'};
  const go=()=>send(String(url).split('?')[0],Object.assign(body,ADMIN?{key}:{auth:student()}));
- let r;
+ let r,used=key;
  const why=t=>{alert('Cloud sync problem ('+body.action+'):\n'+t)};
  try{r=await go()}catch(e){if(ADMIN)why('No reply from Google. Check the internet, and that the deployment has "Who has access: Anyone". '+e.message);throw e}
  if(ADMIN){const read=async()=>{try{return await r.clone().json()}catch(e){why('Google sent an error page instead of data (status '+r.status+'). In Apps Script, run a function once to approve permissions, then deploy a New version.');throw e}};
   const j=await read();
-  if((j.partial||j.error==='auth')&&!asked){asked=true;key=(prompt('Staff cloud key (ADMIN_KEY)')||'').trim();sessionStorage.setItem('wgss_staff_key',key);r=await go()}
+  if(j.partial||j.error==='auth'){
+   if(used===key&&!asked){asked=true;key=(prompt('Staff cloud key (ADMIN_KEY)')||'').trim();sessionStorage.setItem('wgss_staff_key',key)}
+   if(used!==key){used=key;r=await go()} // also retries requests that left before the key was typed
+  }
   const k=await read();
   if(k.partial||k.error==='auth'){sessionStorage.removeItem('wgss_staff_key');asked=false;why('The staff key was not accepted. It must be exactly the same as ADMIN_KEY in Script properties.');return new Response('{"ok":false,"error":"auth"}')}
   if(!k.ok)why(k.error||'Unknown error')}
