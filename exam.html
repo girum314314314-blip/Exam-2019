@@ -952,10 +952,59 @@ function loadStudentPhoto(id) {
         r.onerror = () => res(null);
     });
 }
+function shuffleArraySeeded(arr, seedStr) {
+    const copy = arr.slice();
+    let h = 2166136261 >>> 0;
+    const s = String(seedStr || Math.random());
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+    }
+    function rand() {
+        h = (Math.imul(1664525, h) + 1013904223) >>> 0;
+        return h / 4294967296;
+    }
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+    }
+    return copy;
+}
+function getDeviceFingerprintSeed() {
+    let devId = localStorage.getItem("wgss_device_id");
+    if (!devId) {
+        devId = "DEV_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem("wgss_device_id", devId);
+    }
+    return devId;
+}
 function buildExamQuestions() {
     const stuGroup = currentStudent.group || "ALL", schedSet = String(activeSchedule.testSet || "ALL").toUpperCase();
     const pool = questions.filter(q => String(q.grade) === String(activeSchedule.grade) && q.subject === activeSchedule.subject && (stuGroup==="ALL"?(q.group||"ALL")==="ALL":(q.group||"ALL")==="ALL"||q.group===stuGroup) && (schedSet==="ALL"||String(q.testSet||"ALL").toUpperCase()===schedSet));
-    examQuestions = pool.sort(() => Math.random() - 0.5);
+    const baseSeed = `${currentStudent.username}__${activeSchedule.id}__${getDeviceFingerprintSeed()}__${Date.now()}`;
+    const shuffledQs = shuffleArraySeeded(pool, baseSeed);
+    examQuestions = shuffledQs.map((q, idx) => {
+        const cloned = Object.assign({}, q);
+        if (cloned.type === "MC") {
+            const origKeys = ["A", "B", "C", "D"];
+            const optSeed = `${baseSeed}__Q${idx}__${(cloned.question || "").slice(0, 24)}`;
+            const perm = shuffleArraySeeded(origKeys, optSeed);
+            const origTexts = { A: cloned.A || "", B: cloned.B || "", C: cloned.C || "", D: cloned.D || "" };
+            const origCorrect = String(cloned.correct || "").toUpperCase();
+            let newCorrect = origCorrect;
+            origKeys.forEach((displayKey, pos) => {
+                const srcKey = perm[pos];
+                cloned[displayKey] = origTexts[srcKey];
+                if (srcKey === origCorrect) newCorrect = displayKey;
+            });
+            cloned.correct = newCorrect;
+            cloned._optionMap = { A: perm[0], B: perm[1], C: perm[2], D: perm[3] };
+            cloned._origCorrect = origCorrect;
+        }
+        return cloned;
+    });
 }
 function saveExamState(reason) {
     if (!currentStudent || !activeSchedule || !examQuestions.length) return;
@@ -1497,6 +1546,98 @@ function renderStudentResultsAndCharts() {
   } else {
     syncBtn();
   }
+})();
+</script>
+
+
+<!-- WGSS Additive File Transaction Ledger (student_to_teacher + inbox) -->
+<script id="wgss-file-transactions-exam">
+(function () {
+  if (window.__wgssFileTxExamLoaded) return;
+  window.__wgssFileTxExamLoaded = true;
+  const TX_KEY = "wgss_file_transactions_v1";
+
+  function readTx() {
+    try { return JSON.parse(localStorage.getItem(TX_KEY) || "[]"); } catch (_) { return []; }
+  }
+  function saveTx(arr) {
+    localStorage.setItem(TX_KEY, JSON.stringify(arr));
+  }
+  function mergeTx(incoming) {
+    const map = new Map();
+    readTx().forEach(t => { if (t && t.txId) map.set(t.txId, t); });
+    (incoming || []).forEach(t => { if (t && t.txId) map.set(t.txId, Object.assign({}, map.get(t.txId), t)); });
+    const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    saveTx(merged);
+    return merged;
+  }
+  async function sha256Hex(arrayBuffer) {
+    const hash = await crypto.subtle.digest("SHA-256", arrayBuffer);
+    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  window.wgssSubmitStudentFileTx = async function (file, meta) {
+    if (!file) throw new Error("No file selected.");
+    const stu = window.currentStudent || window.wsCurrentStudent || window.grpCurrentStudent;
+    if (!stu) throw new Error("Student not logged in.");
+
+    const buf = await file.arrayBuffer();
+    const sha256 = await sha256Hex(buf);
+    const fileBase64 = arrayBufferToBase64(buf);
+    const tx = {
+      txId: "TX_S2T_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      direction: "student_to_teacher",
+      fromUser: stu.username,
+      toUser: (meta && meta.toUser) || "TEACHER",
+      grade: String(stu.grade || ""),
+      section: String(stu.section || "").toUpperCase(),
+      subject: (meta && meta.subject) || "",
+      worksheetId: (meta && meta.worksheetId) || "",
+      fileName: file.name,
+      mimeType: file.type || "application/octet-stream",
+      sizeBytes: file.size,
+      sha256,
+      status: "sent",
+      createdAt: Date.now()
+    };
+
+    mergeTx([tx]);
+    const url = typeof getExamCloudUrl === "function" ? getExamCloudUrl() : (localStorage.getItem("wgss_gmail_sync_url") || "");
+    if (!url) return { ok: true, localOnly: true, tx };
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "appendTx", tx, fileBase64 })
+    });
+    const data = await res.json();
+    if (data && data.ok) {
+      tx.driveFileId = data.driveFileId || "";
+      tx.driveUrl = data.driveUrl || "";
+      mergeTx([tx]);
+    }
+    return data;
+  };
+
+  window.wgssPullStudentInboxTx = async function () {
+    const stu = window.currentStudent || window.wsCurrentStudent || window.grpCurrentStudent;
+    if (!stu) return [];
+    const url = typeof getExamCloudUrl === "function" ? getExamCloudUrl() : (localStorage.getItem("wgss_gmail_sync_url") || "");
+    if (!url) return readTx();
+    const qs = `?action=listTx&toUser=${encodeURIComponent(stu.username)}&grade=${encodeURIComponent(stu.grade || "")}`;
+    const res = await fetch(url + qs);
+    const data = await res.json();
+    if (data && data.ok) return mergeTx(data.transactions || []);
+    return readTx();
+  };
 })();
 </script>
 
