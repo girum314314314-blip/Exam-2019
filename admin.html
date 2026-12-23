@@ -15,7 +15,7 @@
     z-index: 0;
     pointer-events: none;
     background-color: #0f172a;
-    background-image: linear-gradient(rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.35)), url('Wolkite School_ A Brighter Future.jpg');
+    background-image: linear-gradient(rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.35)), url('Wolkite School_ A Brighter Future.webp');
     background-repeat: no-repeat;
     background-position: center center;
     background-size: cover;
@@ -454,7 +454,6 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
 <style id="wgss-future-upgrade-v6">
   .wgss-v6-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(245,158,11,0.18); color:#fde68a; border:1px solid rgba(245,158,11,0.45); }
@@ -1073,7 +1072,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
             <div class="card-box" style="max-width:720px;">
                 <h3 style="margin-top:0;">Gmail Account Cloud Storage</h3>
                 <div class="field"><label>Gmail</label><input type="text" id="gmailSyncEmail"></div>
-                <div class="field"><label>Apps Script URL</label><input type="text" id="gmailSyncUrl" value="https://script.google.com/macros/s/AKfycby_4UTuuV-SsqTZyGSt0ltizmmNo_d6a0AeaYLTaz_7Fvk2_frYc4cEObiRCZE6fp4N5g/exec"></div>
+                <div class="field"><label>Apps Script URL</label><input type="text" id="gmailSyncUrl" value="https://script.google.com/macros/s/AKfycbwzEEaVxirdDrzMpKcFUYqahSlIi6MKWH9NpbgxwpuRRVQmsMKPSZm1UpKYsPvbyYdO1Q/exec"></div>
                 <div class="field"><label>Auto-Sync</label><select id="gmailAutoSync"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
                 <button type="button" onclick="saveGmailSyncSettings()">Save</button>
                 <button type="button" class="success" onclick="pushToGmailStorage(true)">Push → Gmail</button>
@@ -1143,7 +1142,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
 
 <script>
 const DEFAULT_ADMIN_PASSWORD = "@Girum1065";
-const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycby_4UTuuV-SsqTZyGSt0ltizmmNo_d6a0AeaYLTaz_7Fvk2_frYc4cEObiRCZE6fp4N5g/exec";
+const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbwzEEaVxirdDrzMpKcFUYqahSlIi6MKWH9NpbgxwpuRRVQmsMKPSZm1UpKYsPvbyYdO1Q/exec";
 const WGSS_INTERNAL_SECRET = "WGSS_2019_WOLKITE_SECURE_EXAM_PORTAL_KEY_#948271";
 
 let students = [], teachers = [], questions = [], subjects = [], markSettings = { tfMark: 1, mcMark: 1 };
@@ -1344,41 +1343,39 @@ async function pushToGmailStorage(manual) {
     try {
         let cloudBase = null;
         try {
-            const lr = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load", { cache: "no-store" });
-            const ltxt = await lr.text();
-            const lj = JSON.parse(ltxt);
-            if (lj && lj.ok) cloudBase = lj.payload;
+            const r = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load&adminKey=" + encodeURIComponent("WGSS_ADMIN_2026"));
+            const j = await r.json();
+            if (j && j.ok) cloudBase = j.payload || j.data || null;
         } catch (_) {}
         const payload = await buildFullSystemPayload(cloudBase);
+        const bodyObj = { action: "save", adminKey: "WGSS_ADMIN_2026", payload: payload, data: payload };
         const r = await fetch(url, {
             method: "POST",
-            redirect: "follow",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({ action: "save", payload })
+            body: JSON.stringify(bodyObj)
         });
         const txt = await r.text();
         let d = null;
-        try { d = JSON.parse(txt); } catch (_) {
-            throw new Error("Non-JSON response (HTTP " + r.status + "): " + txt.slice(0, 120));
-        }
-        if (d && d.ok) {
-            if (manual) setStatus("gmailSyncStatus", "Synced to Gmail.", false);
-        } else {
-            const msg = (d && d.error) ? d.error : ("HTTP " + r.status);
-            if (manual) setStatus("gmailSyncStatus", "Sync failed: " + msg, true);
+        try { d = JSON.parse(txt); } catch (_) { d = { ok: false, error: txt || "Invalid response" }; }
+        if (manual) {
+            if (d && d.ok) {
+                setStatus("gmailSyncStatus", "Synced to Gmail (" + new Date().toLocaleTimeString() + ").", false);
+            } else {
+                setStatus("gmailSyncStatus", "Sync failed: " + (d && (d.error || d.message) ? (d.error || d.message) : "Check Apps Script deployment."), true);
+            }
         }
     } catch (err) {
-        const msg = (err && err.message) ? err.message : "Network error.";
-        if (manual) setStatus("gmailSyncStatus", "Sync failed: " + msg, true);
+        if (manual) setStatus("gmailSyncStatus", "Network error: " + (err && err.message ? err.message : "CORS/Offline"), true);
     }
 }
 async function pullFromGmailStorage(silent) {
     const url = getAdminSyncUrl(); if (!url) return false;
     try {
-        const r = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load");
+        const r = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load&adminKey=" + encodeURIComponent("WGSS_ADMIN_2026"));
         const d = await r.json();
-        if (!d || !d.ok || !d.payload) return false;
-        const data = d.payload;
+        const rawPayload = (d && (d.payload || d.data)) || null;
+        if (!d || !d.ok || !rawPayload) return false;
+        const data = rawPayload;
         if (data.adminPassword) setAdminPassword(data.adminPassword);
         if (data.admins) localStorage.setItem("wgss_admins", JSON.stringify(data.admins));
         if (data.students) localStorage.setItem("wgss_students", JSON.stringify(data.students));
@@ -2977,60 +2974,9 @@ function loadAll() {
   .wgss-id-barcode-wrap {
     border-top: 1px dashed #cbd5e1; padding: 8px 12px 10px; text-align: center; background: #f8fafc;
   }
-  #wgssIdPrintArea { display: none; }
   @media print {
-    @page { size: A4 portrait; margin: 10mm; }
-    html, body {
-      width: auto !important;
-      height: auto !important;
-      max-height: none !important;
-      overflow: visible !important;
-      background: #fff !important;
-    }
     body.wgss-printing-ids > *:not(#wgssIdPrintArea) { display: none !important; }
-    body.wgss-printing-ids #wgssIdPrintArea {
-      display: block !important;
-      position: static !important;
-      width: 100% !important;
-      height: auto !important;
-      overflow: visible !important;
-      margin: 0 !important;
-      padding: 0 !important;
-    }
-    #wgssIdPrintArea .wgss-id-grid {
-      display: grid !important;
-      grid-template-columns: repeat(2, 1fr) !important;
-      gap: 10px !important;
-      margin: 0 !important;
-    }
-    #wgssIdPrintArea .wgss-id-card {
-      break-inside: avoid !important;
-      page-break-inside: avoid !important;
-      box-shadow: none !important;
-      border: 1.5px solid #1a3d8f !important;
-      background: #fff !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    #wgssIdPrintArea .wgss-id-header {
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    .wgss-v2-modal-backdrop {
-      position: static !important;
-      display: block !important;
-      background: transparent !important;
-      padding: 0 !important;
-    }
-    .wgss-v2-modal {
-      max-height: none !important;
-      overflow: visible !important;
-      box-shadow: none !important;
-      border-radius: 0 !important;
-      padding: 0 !important;
-      width: 100% !important;
-      max-width: none !important;
-    }
+    #wgssIdPrintArea { display: block !important; position: static !important; }
     .wgss-id-no-print { display: none !important; }
   }
 </style>
@@ -3050,75 +2996,25 @@ function loadAll() {
       .replace(/"/g, "&quot;");
   }
 
-  // Standards-compliant Code 39 SVG barcode (supports 0-9, A-Z, -, ., space, $, /, +, %)
-  const CODE39_PATTERNS = {
-    '0':'nnnwwnwnn','1':'wnnwnnnnw','2':'nnwwnnnnw','3':'wnwwnnnnn','4':'nnnwwnnnw',
-    '5':'wnnwwnnnn','6':'nnwwwnnnn','7':'nnnwnnwnw','8':'wnnwnnwnn','9':'nnwwnnwnn',
-    'A':'wnnnnwnnw','B':'nnwnnwnnw','C':'wnwnnwnnn','D':'nnnnwwnnw','E':'wnnnwwnnn',
-    'F':'nnwnwwnnn','G':'nnnnnwwnw','H':'wnnnnwwnn','I':'nnwnnwwnn','J':'nnnnwwwnn',
-    'K':'wnnnnnnww','L':'nnwnnnnww','M':'wnwnnnnwn','N':'nnnnwnnww','O':'wnnnwnnwn',
-    'P':'nnwnwnnwn','Q':'nnnnnnwww','R':'wnnnnnwwn','S':'nnwnnnwwn','T':'nnnnwnwwn',
-    'U':'wwnnnnnnw','V':'nwwnnnnnw','W':'wwwnnnnnn','X':'nwnnwnnnw','Y':'wwnnwnnnn',
-    'Z':'nwwnwnnnn','-':'nwnnnnwnw','.':'wwnnnnwnn',' ':'nwwnnnwnn','$':'nwnwnwnnn',
-    '/':'nwnwnnnwn','+':'nwnnnwnwn','%':'nnnwnwnwn','*':'nwnnwnwnn'
-  };
+  // Deterministic Code-39-like visual SVG barcode for any student username/ID
   function makeBarcodeSVG(text) {
-    const raw = String(text || "UNKNOWN").toUpperCase().replace(/[^0-9A-Z\-. $/+%]/g, "-");
-    const encoded = "*" + raw + "*";
-    const narrow = 1.5, wide = 3.8, quiet = 10;
-    let x = quiet;
+    const clean = String(text || "UNKNOWN").toUpperCase();
+    let x = 4;
     const bars = [];
-    for (let i = 0; i < encoded.length; i++) {
-      const pat = CODE39_PATTERNS[encoded[i]] || CODE39_PATTERNS["-"];
-      for (let j = 0; j < 9; j++) {
-        const w = pat[j] === "w" ? wide : narrow;
-        if (j % 2 === 0) {
-          bars.push(`<rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="36" fill="#000000"/>`);
+    for (let i = 0; i < clean.length; i++) {
+      const code = clean.charCodeAt(i);
+      for (let b = 0; b < 6; b++) {
+        const w = ((code >> b) & 1) ? 2.6 : 1.3;
+        if (b % 2 === 0) {
+          bars.push(`<rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="32" fill="#0f172a"/>`);
         }
-        x += w;
+        x += w + 1.1;
       }
-      x += narrow; // inter-character gap
+      x += 1.6;
     }
-    const width = Math.ceil(x + quiet);
-    return `<svg viewBox="0 0 ${width} 40" width="100%" height="40" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect x="0" y="0" width="${width}" height="40" fill="#ffffff"/>${bars.join("")}</svg>`;
+    const width = Math.max(160, Math.ceil(x + 4));
+    return `<svg viewBox="0 0 ${width} 36" width="100%" height="36" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">${bars.join("")}</svg>`;
   }
-
-  // Print / Save ALL rendered Student ID Cards without modal viewport cropping
-  window.printWgssIdCards = function() {
-    const grid = document.getElementById("wgssV2IdGrid");
-    if (!grid || !grid.querySelector(".wgss-id-card")) {
-      alert("No student ID cards to print.");
-      return;
-    }
-    let printArea = document.getElementById("wgssIdPrintArea");
-    if (printArea) printArea.remove();
-    printArea = document.createElement("div");
-    printArea.id = "wgssIdPrintArea";
-    const clonedGrid = grid.cloneNode(true);
-    clonedGrid.id = "wgssIdPrintGrid";
-    // Copy loaded photo src values cleanly
-    const origImgs = grid.querySelectorAll("img.wgss-id-photo");
-    const cloneImgs = clonedGrid.querySelectorAll("img.wgss-id-photo");
-    origImgs.forEach((img, idx) => {
-      if (cloneImgs[idx] && img.src) cloneImgs[idx].src = img.src;
-    });
-    printArea.appendChild(clonedGrid);
-    document.body.appendChild(printArea);
-    document.body.classList.add("wgss-printing-ids");
-
-    const cleanup = () => {
-      document.body.classList.remove("wgss-printing-ids");
-      const el = document.getElementById("wgssIdPrintArea");
-      if (el) el.remove();
-      window.removeEventListener("afterprint", cleanup);
-    };
-    window.addEventListener("afterprint", cleanup);
-    setTimeout(() => {
-      window.print();
-      // Fallback cleanup in case afterprint doesn't fire on some mobile browsers
-      setTimeout(cleanup, 1500);
-    }, 150);
-  };
 
   function loadPhotoFromIDB(photoId) {
     return new Promise(resolve => {
@@ -3262,7 +3158,7 @@ function loadAll() {
         <div class="wgss-id-no-print" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
           <h3 style="margin:0;color:#1a3d8f;">Student Identification Card Generator</h3>
           <div>
-            <button type="button" class="success" onclick="printWgssIdCards()">Print / Save All ID Cards (PDF)</button>
+            <button type="button" class="success" onclick="window.print()">Print ID Cards</button>
             <button type="button" class="danger" onclick="document.getElementById('wgssV2IdModal').remove()">Close</button>
           </div>
         </div>
@@ -3337,390 +3233,6 @@ function loadAll() {
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", injectButtons);
   else injectButtons();
-})();
-</script>
-
-
-<!-- WGSS Additive Student ID Barcode Scanner (Online + Offline) -->
-<style id="wgss-barcode-scanner-styles">
-  .wgss-bc-backdrop {
-    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.78);
-    z-index: 10050; display: flex; align-items: center; justify-content: center;
-    padding: 14px; backdrop-filter: blur(4px);
-  }
-  .wgss-bc-modal {
-    background: #fff; color: #0f172a; border-radius: 14px; width: 100%; max-width: 640px;
-    max-height: 92vh; overflow-y: auto; padding: 18px;
-    box-shadow: 0 25px 50px -12px rgba(0,0,0,0.45);
-  }
-  .wgss-bc-video-wrap {
-    position: relative; background: #0f172a; border-radius: 10px; overflow: hidden;
-    margin: 10px 0; min-height: 220px; display: flex; align-items: center; justify-content: center;
-  }
-  .wgss-bc-video-wrap video { width: 100%; max-height: 300px; object-fit: cover; display: block; }
-  .wgss-bc-laser {
-    position: absolute; left: 10%; right: 10%; top: 50%; height: 2px;
-    background: #ef4444; box-shadow: 0 0 8px #ef4444; pointer-events: none;
-  }
-  .wgss-bc-result-card {
-    border: 2px solid #16a34a; background: #f0fdf4; border-radius: 10px;
-    padding: 12px; margin-top: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
-  }
-  .wgss-bc-result-card.not-found {
-    border-color: #dc2626; background: #fef2f2;
-  }
-  .wgss-bc-photo {
-    width: 72px; height: 84px; object-fit: cover; border-radius: 8px;
-    border: 2px solid #cbd5e1; background: #e2e8f0; flex-shrink: 0;
-  }
-  .wgss-bc-log-list {
-    max-height: 150px; overflow-y: auto; border: 1px solid #e2e8f0;
-    border-radius: 8px; padding: 8px; font-size: 12px; background: #f8fafc; margin-top: 8px;
-  }
-</style>
-
-<script id="wgss-barcode-scanner-js">
-(function() {
-  if (window.__wgssBarcodeScannerLoaded) return;
-  window.__wgssBarcodeScannerLoaded = true;
-
-  const SCAN_LOG_KEY = "wgss_barcode_scans_v1";
-  let bcStream = null;
-  let bcLoopTimer = null;
-  let bcDetector = null;
-
-  function readLS(key, fb) {
-    try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fb)); } catch (_) { return fb; }
-  }
-  function writeLS(key, val) {
-    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
-  }
-  function esc(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-  function loadPhotoFromIDB(photoId) {
-    return new Promise(resolve => {
-      if (!photoId) return resolve("");
-      try {
-        const req = indexedDB.open("wgss_exam_db", 1);
-        req.onsuccess = e => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("student_photos")) return resolve("");
-          const q = db.transaction("student_photos", "readonly").objectStore("student_photos").get(photoId);
-          q.onsuccess = () => resolve(q.result ? q.result.data : "");
-          q.onerror = () => resolve("");
-        };
-        req.onerror = () => resolve("");
-      } catch (_) { resolve(""); }
-    });
-  }
-
-  let html5QrScanner = null;
-  function stopBarcodeCamera() {
-    if (bcLoopTimer) { clearInterval(bcLoopTimer); bcLoopTimer = null; }
-    if (bcStream) { bcStream.getTracks().forEach(t => t.stop()); bcStream = null; }
-    if (html5QrScanner) {
-      try { html5QrScanner.stop().then(() => { try { html5QrScanner.clear(); } catch(_){} }).catch(() => {}); } catch (_) {}
-      html5QrScanner = null;
-    }
-    const reader = document.getElementById("wgssBcHtml5Reader");
-    if (reader) reader.style.display = "none";
-  }
-
-  function lookupStudentByCode(rawCode) {
-    const code = String(rawCode || "").trim();
-    if (!code) return null;
-    const lower = code.toLowerCase();
-    const list = readLS("wgss_students", []);
-    return list.find(s =>
-      String(s.username || "").trim().toLowerCase() === lower ||
-      String(s.id || "").trim().toLowerCase() === lower
-    ) || null;
-  }
-
-  function recordScanLog(code, stu) {
-    const logs = readLS(SCAN_LOG_KEY, []);
-    const actor = (window.currentTeacher && currentTeacher.username) ||
-                  (window.currentAdmin && currentAdmin.username) ||
-                  (window.currentRole || "staff");
-    logs.unshift({
-      id: "BC_" + Date.now(),
-      code: String(code || ""),
-      username: stu ? stu.username : "",
-      name: stu ? `${stu.first || ""} ${stu.father || ""}`.trim() : "NOT FOUND",
-      found: Boolean(stu),
-      by: actor,
-      mode: navigator.onLine ? "online" : "offline",
-      at: new Date().toLocaleString()
-    });
-    writeLS(SCAN_LOG_KEY, logs.slice(0, 300));
-    renderScanLogs();
-  }
-
-  function renderScanLogs() {
-    const el = document.getElementById("wgssBcLogList");
-    if (!el) return;
-    const logs = readLS(SCAN_LOG_KEY, []);
-    if (!logs.length) { el.innerHTML = "<div style='color:#64748b;'>No scans yet.</div>"; return; }
-    el.innerHTML = logs.slice(0, 20).map(l => `
-      <div style="padding:3px 0;border-bottom:1px solid #e2e8f0;">
-        <b>${esc(l.found ? l.name : l.code)}</b>
-        ${l.found ? `(${esc(l.username)})` : `<span style="color:#dc2626;">[Not Found]</span>`}
-        — <small>${esc(l.at)} • ${esc(l.mode)}</small>
-      </div>
-    `).join("");
-  }
-
-  function showScanResult(code) {
-    const clean = String(code || "").trim();
-    const box = document.getElementById("wgssBcResultBox");
-    if (!box || !clean) return;
-    const stu = lookupStudentByCode(clean);
-    recordScanLog(clean, stu);
-
-    if (!stu) {
-      box.innerHTML = `
-        <div class="wgss-bc-result-card not-found">
-          <div>
-            <b style="color:#b91c1c;">Student Not Found</b><br>
-            <small>Scanned code: <b>${esc(clean)}</b>. Check if the student is registered locally or sync data when online.</small>
-          </div>
-        </div>
-      `;
-      return;
-    }
-
-    box.innerHTML = `
-      <div class="wgss-bc-result-card">
-        <img id="wgssBcStuPhoto" class="wgss-bc-photo" src="" alt="Photo">
-        <div style="flex:1;min-width:190px;font-size:13px;line-height:1.5;">
-          <div style="font-size:15px;font-weight:800;color:#14532d;">${esc(stu.first || "")} ${esc(stu.father || "")} ${esc(stu.grand || "")}</div>
-          <div>Username / ID: <b>${esc(stu.username || stu.id)}</b></div>
-          <div>Grade: <b>${esc(stu.grade || "-")}</b> | Section: <b>${esc(stu.section || "-")}</b> | Group: <b>${esc(stu.group || "ALL")}</b></div>
-          <div>Status: <b>${stu.active ? "Active" : "Inactive"}</b> | Phone: ${esc(stu.phone || "-")}</div>
-          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" onclick="wgssBcJumpToResults('${esc(stu.username)}')">View Results</button>
-            ${window.currentRole === "admin" ? `<button type="button" class="secondary" onclick="wgssBcEditStudent('${esc(stu.id)}')">Edit Student</button>` : ""}
-          </div>
-        </div>
-      </div>
-    `;
-    loadPhotoFromIDB(stu.photoId).then(dataUrl => {
-      const img = document.getElementById("wgssBcStuPhoto");
-      if (img && dataUrl) img.src = dataUrl;
-    });
-  }
-
-  window.wgssBcJumpToResults = function(username) {
-    window.closeWgssBarcodeScanner();
-    if (typeof window.showPage === "function") {
-      window.showPage("results", document.getElementById("nav-results"));
-    }
-    setTimeout(() => {
-      const sel = document.getElementById("resFilterStudent");
-      if (sel) {
-        sel.value = username;
-        if (typeof window.loadResults === "function") window.loadResults();
-      }
-    }, 100);
-  };
-
-  window.wgssBcEditStudent = function(id) {
-    window.closeWgssBarcodeScanner();
-    if (typeof window.showPage === "function") {
-      window.showPage("students", document.getElementById("nav-students"));
-    }
-    if (typeof window.editStudent === "function") window.editStudent(id);
-  };
-
-  window.closeWgssBarcodeScanner = function() {
-    stopBarcodeCamera();
-    const modal = document.getElementById("wgssBarcodeScannerModal");
-    if (modal) modal.remove();
-  };
-
-  window.wgssBcStartCamera = async function() {
-    const status = document.getElementById("wgssBcStatus");
-    const video = document.getElementById("wgssBcVideo");
-    const reader = document.getElementById("wgssBcHtml5Reader");
-    if (!video) return;
-    stopBarcodeCamera();
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (status) status.textContent = "Camera not supported (requires HTTPS on smartphones). Use Upload ID Photo, USB scanner, or type username below.";
-      return;
-    }
-
-    // Primary path: native BarcodeDetector (fast & offline on Chrome Android / Desktop)
-    if ("BarcodeDetector" in window) {
-      try {
-        if (reader) reader.style.display = "none";
-        video.style.display = "block";
-        bcStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } });
-        video.srcObject = bcStream;
-        await video.play();
-        bcDetector = new BarcodeDetector({ formats: ["code_39", "code_128", "ean_13", "ean_8", "qr_code"] });
-        if (status) status.textContent = "Smartphone camera active — point at the student ID card barcode.";
-        bcLoopTimer = setInterval(async () => {
-          if (!video || video.readyState < 2) return;
-          try {
-            const codes = await bcDetector.detect(video);
-            if (codes && codes.length && codes[0].rawValue) {
-              const val = codes[0].rawValue.trim();
-              if (status) status.textContent = "Detected: " + val;
-              showScanResult(val);
-            }
-          } catch (_) {}
-        }, 400);
-        return;
-      } catch (_) {}
-    }
-
-    // Fallback path: html5-qrcode for iOS Safari & mobile browsers without native BarcodeDetector
-    if (typeof Html5Qrcode !== "undefined" && reader) {
-      try {
-        video.style.display = "none";
-        reader.style.display = "block";
-        html5QrScanner = new Html5Qrcode("wgssBcHtml5Reader");
-        if (status) status.textContent = "Starting smartphone barcode scanner...";
-        await html5QrScanner.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 260, height: 110 } },
-          (decodedText) => {
-            const val = String(decodedText || "").trim();
-            if (val) {
-              if (status) status.textContent = "Detected: " + val;
-              showScanResult(val);
-            }
-          },
-          () => {}
-        );
-        if (status) status.textContent = "Smartphone camera active — align barcode inside the frame.";
-        return;
-      } catch (_) {
-        if (reader) reader.style.display = "none";
-        video.style.display = "block";
-      }
-    }
-
-    // Final fallback: open camera stream & advise upload/manual
-    try {
-      bcStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      video.srcObject = bcStream;
-      await video.play();
-      if (status) status.textContent = "Camera active. Use Upload ID Photo, USB scanner, or type ID below.";
-    } catch (_) {
-      if (status) status.textContent = "Camera permission denied or unavailable. Use Upload ID Photo, USB scanner, or type ID below.";
-    }
-  };
-
-  window.wgssBcScanUploadedImage = async function(ev) {
-    const f = ev.target.files && ev.target.files[0];
-    const status = document.getElementById("wgssBcStatus");
-    if (!f) return;
-    if ("BarcodeDetector" in window) {
-      try {
-        const bitmap = await createImageBitmap(f);
-        const det = bcDetector || new BarcodeDetector({ formats: ["code_39", "code_128", "ean_13", "qr_code"] });
-        const codes = await det.detect(bitmap);
-        if (codes && codes.length && codes[0].rawValue) {
-          showScanResult(codes[0].rawValue.trim());
-          if (status) status.textContent = "Decoded from image: " + codes[0].rawValue.trim();
-          return;
-        }
-      } catch (_) {}
-    }
-    if (status) status.textContent = "Could not auto-decode barcode from image. Please type or scan with USB reader.";
-  };
-
-  window.openWgssBarcodeScanner = function() {
-    window.closeWgssBarcodeScanner();
-    const modal = document.createElement("div");
-    modal.id = "wgssBarcodeScannerModal";
-    modal.className = "wgss-bc-backdrop";
-    modal.innerHTML = `
-      <div class="wgss-bc-modal">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <h3 style="margin:0;color:#1a3d8f;">Student ID Barcode Scanner (${navigator.onLine ? "Online" : "Offline"})</h3>
-          <button type="button" class="danger" onclick="closeWgssBarcodeScanner()">Close</button>
-        </div>
-        <div class="wgss-bc-video-wrap">
-          <video id="wgssBcVideo" autoplay playsinline muted></video>
-          <div id="wgssBcHtml5Reader" style="display:none;width:100%;"></div>
-          <div class="wgss-bc-laser"></div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <button type="button" class="success" onclick="wgssBcStartCamera()">Start Camera</button>
-          <button type="button" class="secondary" onclick="document.getElementById('wgssBcFileInput').click()">Upload ID Photo</button>
-          <input type="file" id="wgssBcFileInput" accept="image/*" style="display:none;" onchange="wgssBcScanUploadedImage(event)">
-        </div>
-        <div id="wgssBcStatus" style="font-size:12px;color:#334155;margin-bottom:8px;">Ready. Point camera, use USB barcode scanner, or enter username.</div>
-        <div style="display:flex;gap:6px;">
-          <input type="text" id="wgssBcManualInput" placeholder="Scan with USB reader or type e.g. wk/10A/19/2019" style="flex:1;"
-                 onkeydown="if(event.key==='Enter'){ event.preventDefault(); wgssBcManualLookup(); }">
-          <button type="button" onclick="wgssBcManualLookup()">Recognize</button>
-        </div>
-        <div id="wgssBcResultBox"></div>
-        <div style="margin-top:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <b style="font-size:12px;color:#334155;">Recent Scans (Saved Offline)</b>
-            <button type="button" class="secondary" style="font-size:11px;padding:3px 8px;" onclick="localStorage.removeItem('${SCAN_LOG_KEY}');document.getElementById('wgssBcLogList').innerHTML='';">Clear</button>
-          </div>
-          <div id="wgssBcLogList" class="wgss-bc-log-list"></div>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(modal);
-    renderScanLogs();
-    setTimeout(() => {
-      const inp = document.getElementById("wgssBcManualInput");
-      if (inp) inp.focus();
-    }, 100);
-  };
-
-  window.wgssBcManualLookup = function() {
-    const inp = document.getElementById("wgssBcManualInput");
-    if (!inp) return;
-    showScanResult(inp.value);
-    inp.value = "";
-    inp.focus();
-  };
-
-  function injectScannerButton() {
-    const bar = document.getElementById("wgssAdminV2BtnBar");
-    if (bar && !document.getElementById("wgssBarcodeBtn")) {
-      const btn = document.createElement("button");
-      btn.id = "wgssBarcodeBtn";
-      btn.type = "button";
-      btn.className = "telegram";
-      btn.style.cssText = "font-size:12px;padding:6px 10px;";
-      btn.textContent = "Scan Barcode";
-      btn.onclick = window.openWgssBarcodeScanner;
-      bar.appendChild(btn);
-      return;
-    }
-    const header = document.querySelector("header");
-    if (header && !document.getElementById("wgssBarcodeBtn")) {
-      const btn = document.createElement("button");
-      btn.id = "wgssBarcodeBtn";
-      btn.type = "button";
-      btn.className = "telegram";
-      btn.style.cssText = "font-size:12px;padding:6px 10px;";
-      btn.textContent = "Scan Barcode";
-      btn.onclick = window.openWgssBarcodeScanner;
-      const right = header.lastElementChild;
-      if (right && right !== header.firstElementChild) right.prepend(btn);
-      else header.appendChild(btn);
-    }
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => setTimeout(injectScannerButton, 200));
-  } else {
-    setTimeout(injectScannerButton, 200);
-  }
 })();
 </script>
 
