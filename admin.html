@@ -192,7 +192,6 @@ html, body { width:100%; max-width:100%; overflow-x:hidden; }
     table { display: table !important; width: 100% !important; font-size: 11px !important; }
 }
 
-
 /* === WGSS 2026 Futuristic & Decorated UI Layer === */
 :root {
     --wgss-font-sans: "Inter", "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -461,7 +460,6 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
   @media print { .wgss-v6-pill, .wgss-v6-banner { display:none !important; } }
 </style>
 
-
 <style id="wgss-admin-bg-fix-v7">
   .school-bg-layer {
     position: fixed !important;
@@ -694,7 +692,6 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
                         </div>
                     </div>
                 </div>
-
             </div>
             <div style="display:flex;gap:20px;flex-wrap:wrap;">
                 <div style="flex:1;min-width:260px;" class="card-box">
@@ -991,7 +988,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
                 </div>
             </div>
 
-                        <div class="card-box" id="studentResultAccessBox">
+            <div class="card-box" id="studentResultAccessBox">
                 <h3 style="margin-top:0;">Student Result Visibility Control (Enable / Disable Seeing Results)</h3>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
                     <div class="field" style="margin:0;min-width:160px;">
@@ -1013,7 +1010,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
                 <p id="studentResultAccessStatus" style="font-size:12px;margin:6px 0 0 0;"></p>
             </div>
 
-<div class="card-box">
+            <div class="card-box">
                 <h3 style="margin-top:0;">Insert Manual Taken Mark (Teacher / Admin)</h3>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
                     <div class="field" style="margin:0;min-width:190px;"><label>Student</label><select id="manualMarkStudent"></select></div>
@@ -1046,7 +1043,6 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
             </div>
         </div>
 
-        
         <!-- AUDIT LOG -->
         <div id="page-audit" class="hidden">
             <h2>Anti-Cheat &amp; Activity Audit Log</h2>
@@ -1072,7 +1068,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
             <div class="card-box" style="max-width:720px;">
                 <h3 style="margin-top:0;">Gmail Account Cloud Storage</h3>
                 <div class="field"><label>Gmail</label><input type="text" id="gmailSyncEmail"></div>
-                <div class="field"><label>Apps Script URL</label><input type="text" id="gmailSyncUrl" value="https://script.google.com/macros/s/AKfycbwzEEaVxirdDrzMpKcFUYqahSlIi6MKWH9NpbgxwpuRRVQmsMKPSZm1UpKYsPvbyYdO1Q/exec"></div>
+                <div class="field"><label>Apps Script URL</label><input type="text" id="gmailSyncUrl" value="https://script.google.com/macros/s/AKfycbxuaMBs4bF2rPE4rr1FXKtsFHvEcC4iLRJBSoVPyc0O/exec"></div>
                 <div class="field"><label>Auto-Sync</label><select id="gmailAutoSync"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
                 <button type="button" onclick="saveGmailSyncSettings()">Save</button>
                 <button type="button" class="success" onclick="pushToGmailStorage(true)">Push → Gmail</button>
@@ -1142,7 +1138,8 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
 
 <script>
 const DEFAULT_ADMIN_PASSWORD = "@Girum1065";
-const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbwzEEaVxirdDrzMpKcFUYqahSlIi6MKWH9NpbgxwpuRRVQmsMKPSZm1UpKYsPvbyYdO1Q/exec";
+const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbxuaMBs4bF2rPE4rr1FXKtsFHvEcC4iLRJBSoVPyc0O/exec";
+const WGSS_ADMIN_SYNC_KEY = "WGSS_ADMIN_2026";
 const WGSS_INTERNAL_SECRET = "WGSS_2019_WOLKITE_SECURE_EXAM_PORTAL_KEY_#948271";
 
 let students = [], teachers = [], questions = [], subjects = [], markSettings = { tfMark: 1, mcMark: 1 };
@@ -1244,7 +1241,7 @@ function compressImage(file, maxWidth, quality, cb) {
     reader.readAsDataURL(file);
 }
 
-/* Staff Camera / Upload Profile Photo (#9) */
+/* Staff Camera / Upload Profile Photo */
 function handleStaffPhotoUpload(ev) {
     const f = ev.target.files && ev.target.files[0]; if (!f) return;
     compressImage(f, 320, 0.8, data => {
@@ -1337,31 +1334,41 @@ async function buildFullSystemPayload(cloudBase) {
         photos: Object.assign({}, (cloudBase && cloudBase.photos) || {}, photos)
     };
 }
-async function pushToGmailStorage(manual) {
+async function pushToGmailStorage(manual, includePhotos = false) {
     const url = getAdminSyncUrl(); if (!url) return;
     if (manual) setStatus("gmailSyncStatus", "Syncing...", false);
     try {
         let cloudBase = null;
         try {
-            const r = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load&adminKey=" + encodeURIComponent("WGSS_ADMIN_2026"));
-            const j = await r.json();
-            if (j && j.ok) cloudBase = j.payload || j.data || null;
+            const loadUrl = url + (url.includes("?") ? "&" : "?") + "action=load&adminKey=" + encodeURIComponent(WGSS_ADMIN_SYNC_KEY);
+            const r = await fetch(loadUrl, { method: "GET", redirect: "follow" });
+            if (r.ok) {
+                const j = await r.json();
+                if (j && j.ok) cloudBase = j.payload || j.data || null;
+            }
         } catch (_) {}
         const payload = await buildFullSystemPayload(cloudBase);
-        const bodyObj = { action: "save", adminKey: "WGSS_ADMIN_2026", payload: payload, data: payload };
+        if (!includePhotos) {
+            payload.photos = (cloudBase && cloudBase.photos) || {};
+        }
+        const bodyObj = { action: "save", adminKey: WGSS_ADMIN_SYNC_KEY, payload, data: payload };
         const r = await fetch(url, {
             method: "POST",
+            redirect: "follow",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify(bodyObj)
         });
         const txt = await r.text();
         let d = null;
-        try { d = JSON.parse(txt); } catch (_) { d = { ok: false, error: txt || "Invalid response" }; }
+        try { d = JSON.parse(txt); } catch (_) { d = null; }
         if (manual) {
             if (d && d.ok) {
                 setStatus("gmailSyncStatus", "Synced to Gmail (" + new Date().toLocaleTimeString() + ").", false);
+            } else if (r.ok && (!txt || txt.includes("<!DOCTYPE") || txt.includes("Moved"))) {
+                setStatus("gmailSyncStatus", "Push sent (verify with Pull ← Gmail if needed).", false);
             } else {
-                setStatus("gmailSyncStatus", "Sync failed: " + (d && (d.error || d.message) ? (d.error || d.message) : "Check Apps Script deployment."), true);
+                const errMsg = (d && (d.error || d.message)) || txt || ("HTTP " + r.status);
+                setStatus("gmailSyncStatus", "Sync failed: " + errMsg, true);
             }
         }
     } catch (err) {
@@ -1371,7 +1378,7 @@ async function pushToGmailStorage(manual) {
 async function pullFromGmailStorage(silent) {
     const url = getAdminSyncUrl(); if (!url) return false;
     try {
-        const r = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load&adminKey=" + encodeURIComponent("WGSS_ADMIN_2026"));
+        const r = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load&adminKey=" + encodeURIComponent(WGSS_ADMIN_SYNC_KEY), { method: "GET", redirect: "follow" });
         const d = await r.json();
         const rawPayload = (d && (d.payload || d.data)) || null;
         if (!d || !d.ok || !rawPayload) return false;
@@ -1541,7 +1548,7 @@ function initSubjectDropdowns() {
     }
 }
 
-/* Students + Duplicate Block (#10) + Search (#5) + Grade Classification (#13) */
+/* Students */
 function nextAvailableRollForClass(grade, section) {
     const g = String(grade || "10").trim(), s = String(section || "A").trim().toUpperCase();
     let maxRoll = 0;
@@ -1671,7 +1678,7 @@ function editTeacher(id) { const t = teachers.find(x => x.id === id); if (!t) re
 function deleteTeacher(id) { if (!confirm("Delete?")) return; teachers = teachers.filter(t => t.id !== id); saveTeachers(); renderTeachers(); }
 function clearTeacherForm() { editingTeacherId = null; ["tchName","tchEmail","tchUsername","tchPassword","tchPhotoFile"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; }); document.getElementById("tchActive").value = "true"; }
 
-/* Question Bank + Duplicate Block (#10) + Search (#5) + Grade Classification (#13) + Teacher Practice (#2) */
+/* Question Bank */
 document.addEventListener("DOMContentLoaded", () => {
     const qt = document.getElementById("qType");
     if (qt) qt.addEventListener("change", () => document.getElementById("mcOptions").classList.toggle("hidden", qt.value !== "MC"));
@@ -1690,13 +1697,14 @@ function saveQuestion() {
     const dup = questions.find((q, idx) => idx !== editingQuestionId && String(q.grade) === String(grade) && q.subject === subject && (q.question || "").trim().toLowerCase() === text.toLowerCase());
     if (dup) { setStatus("questionStatus", "Duplicate question blocked for this grade and subject.", true); return; }
     let A="",B="",C="",D="";
-    if (type === "MC") { A = document.getElementById("qA").value.trim(); B = document.getElementById("qB").value.trim(); C = document.getElementById("qC").value.trim(); D = document.getElementById("qD").value.trim(); }
-    let imageId = editingQuestionId !== null ? questions[editingQuestionId].imageId : null;
-    if (currentQImageData) { imageId = "QIMG_" + Date.now(); savePhotoToDB(imageId, currentQImageData); }
-    const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
-    const obj = { grade, subject, group, testSet, type, question: text, correct, A, B, C, D, imageId, addedBy };
-    if (editingQuestionId !== null) questions[editingQuestionId] = obj; else questions.push(obj);
-    saveQuestions(); renderQuestions(); clearQuestionForm(); setStatus("questionStatus", "Question saved.", false);
+    if (type === "MC") {
+        A = document.getElementById("qA").value.trim(); B = document.getElementById("qB").value.trim(); C = document.getElementById("qC").value.trim(); D = document.getElementById("qD").value.trim();
+    }
+    const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "admin";
+    const obj = { id: editingQuestionId !== null ? questions[editingQuestionId].id : "Q" + Date.now(), grade, subject, group, testSet, type, question: text, imageData: currentQImageData || null, options: type === "MC" ? {A,B,C,D} : null, optionImages: type === "MC" ? Object.assign({}, currentOptImageData) : null, correct, addedBy };
+    if (editingQuestionId !== null) questions[editingQuestionId] = obj;
+    else questions.push(obj);
+    saveQuestions(); renderQuestions(); clearQuestionForm(); setStatus("questionStatus", "Saved.", false);
 }
 function renderQuestions() {
     const gf = document.getElementById("qFilterGrade")?.value || "ALL";
@@ -1704,7 +1712,7 @@ function renderQuestions() {
     const tf = (document.getElementById("qFilterTeacher")?.value || "").trim().toLowerCase();
     const kf = (document.getElementById("qFilterKeyword")?.value || "").trim().toLowerCase();
     const groupByGrade = document.getElementById("qGroupByGrade")?.checked !== false;
-    const rows = questions.map((q, idx) => ({ q, idx })).filter(({ q }) => {
+    const list = questions.map((q, idx) => ({ q, idx })).filter(({ q }) => {
         if (!canTeacherAccessQuestion(q)) return false;
         if (gf !== "ALL" && String(q.grade) !== gf) return false;
         if (sf !== "ALL" && q.subject !== sf) return false;
@@ -1712,1527 +1720,792 @@ function renderQuestions() {
         if (kf && !String(q.question || "").toLowerCase().includes(kf)) return false;
         return true;
     });
-    const buildTbl = list => `<table><thead><tr><th>#</th><th>Grade</th><th>Subject</th><th>Group</th><th>Set</th><th>Type</th><th>Question</th><th>Ans</th><th>By</th><th>Actions</th></tr></thead><tbody>` +
-        list.map(({ q, idx }, i) => `<tr><td>${i+1}</td><td>${q.grade}</td><td>${q.subject}</td><td>${q.group||"ALL"}</td><td>${q.testSet||"ALL"}</td><td>${q.type}</td><td>${q.question}</td><td>${q.correct}</td><td>${q.addedBy||"Admin"}</td><td><button type="button" onclick="editQuestion(${idx})">Edit</button><button type="button" class="danger" onclick="deleteQuestion(${idx})">Del</button></td></tr>`).join("") + `</tbody></table>`;
-    const c = document.getElementById("questionsGroupedContainer");
+    const container = document.getElementById("questionsGroupedContainer");
+    const buildTable = rows => `<table style="margin-top:4px;"><thead><tr><th>#</th><th>Grade</th><th>Subject</th><th>Group</th><th>Set</th><th>Type</th><th>Question</th><th>Img</th><th>Ans</th><th>By</th><th>Actions</th></tr></thead><tbody>` +
+        rows.map(({ q, idx }, i) => `<tr><td>${i+1}</td><td>${q.grade}</td><td>${q.subject}</td><td>${q.group||"ALL"}</td><td>${q.testSet||"ALL"}</td><td>${q.type}</td><td>${q.question}</td><td>${q.imageData ? "Yes" : "-"}</td><td>${q.correct}</td><td>${q.addedBy||"admin"}</td><td><button type="button" onclick="editQuestion(${idx})">Edit</button><button type="button" class="danger" onclick="deleteQuestion(${idx})">Delete</button></td></tr>`).join("") + `</tbody></table>`;
     if (groupByGrade) {
-        c.innerHTML = ["9","10","11","12"].map(g => {
-            const sub = rows.filter(r => String(r.q.grade) === g);
-            return sub.length ? `<div class="grade-group-box"><div class="grade-group-title">Grade ${g} (${sub.length})</div>${buildTbl(sub)}</div>` : "";
-        }).join("") || "<p>No questions match filter.</p>";
-    } else c.innerHTML = buildTbl(rows);
-}
-function editQuestion(idx) { const q = questions[idx]; if (!q) return; editingQuestionId = idx; document.getElementById("qGrade").value = q.grade; document.getElementById("qSubject").value = q.subject; document.getElementById("qGroup").value = q.group||"ALL"; document.getElementById("qTestSet").value = q.testSet||"ALL"; document.getElementById("qType").value = q.type; document.getElementById("qText").value = q.question; document.getElementById("qCorrect").value = q.correct; document.getElementById("mcOptions").classList.toggle("hidden", q.type !== "MC"); document.getElementById("qA").value=q.A||""; document.getElementById("qB").value=q.B||""; document.getElementById("qC").value=q.C||""; document.getElementById("qD").value=q.D||""; }
-function deleteQuestion(idx) { if (!confirm("Delete?")) return; questions.splice(idx, 1); saveQuestions(); renderQuestions(); }
-function clearQuestionForm() { editingQuestionId = null; document.getElementById("qText").value = ""; document.getElementById("qCorrect").value = ""; ["qA","qB","qC","qD"].forEach(id => document.getElementById(id).value = ""); clearQuestionImage(); }
-function importQuestionsWord(ev) { const f = ev.target.files[0]; if (!f || typeof mammoth === "undefined") return; const r = new FileReader(); r.onload = e => mammoth.extractRawText({ arrayBuffer: e.target.result }).then(x => document.getElementById("extractedTextBox").value = x.value); r.readAsArrayBuffer(f); }
-function importQuestionsPDF(ev) { const f = ev.target.files[0]; if (!f || typeof pdfjsLib === "undefined") return; const r = new FileReader(); r.onload = async e => { const pdf = await pdfjsLib.getDocument({ data: e.target.result }).promise; let t = ""; for (let i=1;i<=pdf.numPages;i++){ const p = await pdf.getPage(i); const c = await p.getTextContent(); t += c.items.map(s=>s.str).join(" ")+"\n"; } document.getElementById("extractedTextBox").value = t; }; r.readAsArrayBuffer(f); }
-function importQuestionsImage(ev) { const f = ev.target.files[0]; if (f) runOCR(f); }
-function openCamera() { document.getElementById("cameraBox").classList.remove("hidden"); navigator.mediaDevices.getUserMedia({ video: { facingMode:"environment" } }).then(s => { cameraStream = s; document.getElementById("cameraVideo").srcObject = s; }); }
-function captureFromCamera() { const v = document.getElementById("cameraVideo"), c = document.getElementById("cameraCanvas"); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext("2d").drawImage(v,0,0); c.toBlob(b => { runOCR(b); closeCamera(); }); }
-function closeCamera() { document.getElementById("cameraBox").classList.add("hidden"); if (cameraStream) { cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; } }
-function runOCR(src) { if (typeof Tesseract === "undefined") return; Tesseract.recognize(src, "eng").then(({ data: { text } }) => document.getElementById("extractedTextBox").value = text); }
-function parseExtractedText() {
-    const grade = document.getElementById("qGrade").value, subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("qSubject").value;
-    const raw = (document.getElementById("extractedTextBox").value || "").trim(); if (!grade || !subject || !raw) return;
-    const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
-    raw.split(/(?=(?:Q?\d+[\.\)]\s))/i).map(b=>b.trim()).filter(Boolean).forEach(block => {
-        const lines = block.split("\n").map(l=>l.trim()).filter(Boolean);
-        const qText = lines[0].replace(/^Q?\d+[\.\)]\s*/i,"").trim();
-        if (!qText || questions.some(q => String(q.grade)===grade && q.subject===subject && q.question.toLowerCase()===qText.toLowerCase())) return;
-        questions.push({ grade, subject, group:"ALL", testSet:"ALL", type:"TF", question:qText, correct:"T", A:"",B:"",C:"",D:"", imageId:null, addedBy });
-    });
-    saveQuestions(); renderQuestions(); document.getElementById("extractedTextBox").value = "";
-}
-function downloadQuestionsCSV() { let csv = "Grade,Subject,Group,TestSet,Type,Question,Correct,A,B,C,D\n"; questions.filter(canTeacherAccessQuestion).forEach(q => csv += [q.grade,q.subject,q.group,q.testSet,q.type,q.question,q.correct,q.A,q.B,q.C,q.D].map(v=>`"${String(v||"").replace(/"/g,'""')}"`).join(",")+"\n"); const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="questions.csv"; a.click(); }
-function importQuestionsCSV(ev) { const f=ev.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=e=>{ const lines=e.target.result.split("\n").map(l=>l.trim()).filter(Boolean); lines.shift(); lines.forEach(line=>{ const c=line.split(",").map(x=>x.replace(/"/g,"").trim()); if(c.length<5)return; const [grade,subject,type,question,correct,A,B,C,D]=c; if(questions.some(q=>q.question.toLowerCase()===question.toLowerCase()))return; questions.push({grade,subject,group:"ALL",testSet:"ALL",type,question,correct,A:A||"",B:B||"",C:C||"",D:D||"",imageId:null,addedBy:(currentTeacher&&currentTeacher.username)||"Admin"}); }); saveQuestions(); renderQuestions(); }; r.readAsText(f); }
-
-/* Teacher Practice Mode (#2) */
-let tSimQuestions = [], tSimAnswers = [], tSimFlagged = [], tSimIndex = 0, tSimSeconds = 0, tSimTimerId = null;
-
-function renderTeacherExamSimulatorQuestion() {
-    const q = tSimQuestions[tSimIndex];
-    const area = document.getElementById("tSimQuestionArea");
-    if (!q || !area) return;
-    const num = tSimIndex + 1;
-    let optHtml = "";
-    if (q.type === "TF") {
-        optHtml = `<label><input type="radio" name="tSimAns" value="T" ${tSimAnswers[tSimIndex]==="T"?"checked":""}> True</label>
-                   <label><input type="radio" name="tSimAns" value="F" ${tSimAnswers[tSimIndex]==="F"?"checked":""}> False</label>`;
+        container.innerHTML = ["9","10","11","12"].map(g => {
+            const sub = list.filter(({ q }) => String(q.grade) === g);
+            if (!sub.length) return "";
+            return `<div class="grade-group-box"><div class="grade-group-title">Grade ${g} (${sub.length})</div>${buildTable(sub)}</div>`;
+        }).join("") || "<p>No questions found.</p>";
     } else {
-        optHtml = ["A","B","C","D"].map(o => `<label><input type="radio" name="tSimAns" value="${o}" ${tSimAnswers[tSimIndex]===o?"checked":""}> ${o}) ${q[o]||""}</label>`).join("");
+        container.innerHTML = buildTable(list);
     }
-    area.innerHTML = `<div class="question-block" style="margin:0;">
-        <div class="question-title">Q${num} of ${tSimQuestions.length}. ${q.question||""}
-            <button type="button" onclick="tSimToggleFlag(${tSimIndex})" style="float:right;background:${tSimFlagged[tSimIndex]?'#facc15':'#e5e7eb'};color:#000;">⚑</button>
-        </div>
-        <img id="tSimQImg" class="hidden" style="max-width:100%;max-height:220px;border-radius:6px;margin:8px 0;">
-        <div class="options" style="margin-left:12px;">${optHtml}</div>
-    </div>`;
-    if (q.imageId) loadPhotoFromDB(q.imageId).then(d => { const el = document.getElementById("tSimQImg"); if (el && d) { el.src = d; el.classList.remove("hidden"); } });
-    document.querySelectorAll("input[name='tSimAns']").forEach(r => {
-        r.addEventListener("change", () => { tSimAnswers[tSimIndex] = r.value; renderTeacherExamSimulatorFlags(); });
-    });
-    document.getElementById("tSimPrevBtn").disabled = tSimIndex === 0;
-    document.getElementById("tSimNextBtn").disabled = tSimIndex === tSimQuestions.length - 1;
-    renderTeacherExamSimulatorFlags();
 }
-
-function renderTeacherExamSimulatorFlags() {
-    const box = document.getElementById("tSimFlagButtons"); if (!box) return;
-    box.innerHTML = "";
-    tSimQuestions.forEach((_, i) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = i + 1;
-        b.style.padding = "4px 0";
-        b.style.fontSize = "11px";
-        b.style.background = tSimFlagged[i] ? "#facc15" : (tSimAnswers[i] ? "#16a34a" : "#e5e7eb");
-        b.style.color = tSimAnswers[i] && !tSimFlagged[i] ? "#fff" : "#111827";
-        b.onclick = () => { tSimSaveCurrent(); tSimIndex = i; renderTeacherExamSimulatorQuestion(); };
-        box.appendChild(b);
-    });
+function editQuestion(idx) {
+    const q = questions[idx]; if (!q) return; editingQuestionId = idx;
+    document.getElementById("qGrade").value = q.grade; document.getElementById("qSubject").value = q.subject;
+    document.getElementById("qGroup").value = q.group || "ALL"; document.getElementById("qTestSet").value = q.testSet || "ALL";
+    document.getElementById("qType").value = q.type; document.getElementById("qText").value = q.question || ""; document.getElementById("qCorrect").value = q.correct;
+    document.getElementById("mcOptions").classList.toggle("hidden", q.type !== "MC");
+    currentQImageData = q.imageData || null;
+    const qi = document.getElementById("qImagePreview");
+    if (currentQImageData) { qi.src = currentQImageData; qi.classList.remove("hidden"); document.getElementById("clearQImgBtn").classList.remove("hidden"); }
+    else { qi.classList.add("hidden"); document.getElementById("clearQImgBtn").classList.add("hidden"); }
+    if (q.options) { ["A","B","C","D"].forEach(k => { const el = document.getElementById("q"+k); if (el) el.value = q.options[k] || ""; }); }
+    currentOptImageData = Object.assign({A:null,B:null,C:null,D:null}, q.optionImages || {});
 }
-
-function tSimSaveCurrent() {
-    const sel = document.querySelector("input[name='tSimAns']:checked");
-    if (sel) tSimAnswers[tSimIndex] = sel.value;
+function deleteQuestion(idx) { if (!confirm("Delete question?")) return; questions.splice(idx, 1); saveQuestions(); renderQuestions(); }
+function clearQuestionForm() { editingQuestionId = null; ["qText","qA","qB","qC","qD","qImage"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; }); clearQuestionImage(); ["A","B","C","D"].forEach(clearOptionImage); }
+function downloadQuestionsCSV() {
+    let csv = "Grade,Subject,Group,Set,Type,Question,A,B,C,D,Answer,By\n";
+    questions.forEach(q => { const o = q.options || {}; csv += [q.grade,q.subject,q.group||"ALL",q.testSet||"ALL",q.type,q.question,o.A||"",o.B||"",o.C||"",o.D||"",q.correct,q.addedBy||"admin"].map(v => `"${String(v||"").replace(/"/g,'""')}"`).join(",") + "\n"; });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" })); a.download = "questions.csv"; a.click();
 }
-function tSimToggleFlag(i) { tSimFlagged[i] = !tSimFlagged[i]; renderTeacherExamSimulatorQuestion(); }
-function tSimPrev() { tSimSaveCurrent(); if (tSimIndex > 0) { tSimIndex--; renderTeacherExamSimulatorQuestion(); } }
-function tSimNext() { tSimSaveCurrent(); if (tSimIndex < tSimQuestions.length - 1) { tSimIndex++; renderTeacherExamSimulatorQuestion(); } }
-function tSimUpdateTimer() {
-    const el = document.getElementById("tSimTimer");
-    if (el) el.textContent = "Time: " + String(Math.floor(tSimSeconds/60)).padStart(2,"0") + ":" + String(tSimSeconds%60).padStart(2,"0");
+function importQuestionsCSV(ev) {
+    const f = ev.target.files[0]; if (!f) return; const r = new FileReader();
+    r.onload = e => {
+        const lines = e.target.result.split("\n").map(l => l.trim()).filter(Boolean); lines.shift();
+        lines.forEach(l => {
+            const c = l.split(",").map(x => x.replace(/"/g,"").trim()); if (c.length < 10) return;
+            const [grade, subject, group, testSet, type, question, A, B, C, D, correct, addedBy] = c;
+            questions.push({ id: "Q" + Date.now() + Math.random(), grade, subject, group: group||"ALL", testSet: testSet||"ALL", type: type||"MC", question, options: {A,B,C,D}, correct, addedBy: addedBy||"admin" });
+        });
+        saveQuestions(); renderQuestions();
+    };
+    r.readAsText(f);
 }
-function tSimSubmit() {
-    tSimSaveCurrent();
-    clearInterval(tSimTimerId);
-    let score = 0, total = 0;
-    const review = tSimQuestions.map((q, i) => {
-        const m = q.type === "TF" ? (markSettings.tfMark||1) : (markSettings.mcMark||1);
-        total += m;
-        const ans = tSimAnswers[i] || "(Blank)";
-        const ok = ans === q.correct;
-        if (ok) score += m;
-        return `<div>Q${i+1}: Your Answer <b>${ans}</b> | Correct <b>${q.correct}</b> (${ok?"✓":"✗"})</div>`;
-    }).join("");
-    const pct = total > 0 ? Math.round(score / total * 100) : 0;
-    const resBox = document.getElementById("tSimResultBox");
-    resBox.classList.remove("hidden");
-    resBox.innerHTML = `<h4 style="margin:0 0 6px 0;color:#1a3d8f;">Practice Exam Submitted (Not Saved to Official Student Results)</h4><div><b>Score:</b> ${score} / ${total} (${pct}%)</div><div style="margin-top:8px;font-size:12px;">${review}</div>`;
-}
-function closeTeacherExamSimulator() {
-    clearInterval(tSimTimerId);
-    document.getElementById("teacherExamSimulator").classList.add("hidden");
-}
-
-function normalizeSetLabel(val) {
-    const v = String(val || "ALL").trim().toLowerCase();
-    if (!v || v === "all") return "ALL";
-    if (v.includes("mid")) return "Midterm";
-    if (v.includes("final")) return "Final";
-    if (v.includes("test 1") || v === "t1") return "Test 1";
-    if (v.includes("test 2") || v === "t2") return "Test 2";
-    if (v.includes("test 3") || v === "t3") return "Test 3";
-    return String(val || "ALL").trim();
-}
-
-function startTeacherPracticeExam(selectedGrade, selectedSet) {
-    if (!currentTeacher) return;
-    const gradeSel = document.getElementById("tSimGradeFilter");
-    const setSel = document.getElementById("tSimSetFilter");
-    const gradeFilter = (selectedGrade !== undefined ? selectedGrade : (gradeSel ? gradeSel.value : "ALL")) || "ALL";
-    const setFilter = (selectedSet !== undefined ? selectedSet : (setSel ? setSel.value : "ALL")) || "ALL";
-    if (gradeSel && selectedGrade !== undefined) gradeSel.value = gradeFilter;
-    if (setSel && selectedSet !== undefined) setSel.value = setFilter;
-
-    const subjectPool = questions.filter(q => q.subject === currentTeacher.subject);
-    const gradeOrder = { "9": 1, "10": 2, "11": 3, "12": 4 };
-    const setOrder = { "Test 1": 1, "Test 2": 2, "Test 3": 3, "Quiz 1": 4, "Worksheet 1": 5, "Midterm": 6, "Final": 7, "ALL": 8 };
-
-    const classifiedPool = subjectPool.filter(q => {
-        if (gradeFilter !== "ALL" && String(q.grade) !== String(gradeFilter)) return false;
-        if (setFilter !== "ALL") {
-            const qSet = normalizeSetLabel(q.testSet);
-            const targetSet = normalizeSetLabel(setFilter);
-            if (qSet !== targetSet && qSet !== "ALL") return false;
+function parseExtractedText() {
+    const txt = document.getElementById("extractedTextBox").value || "";
+    const lines = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const grade = document.getElementById("qGrade").value || "10";
+    const subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : (document.getElementById("qSubject").value || "ICT");
+    let added = 0;
+    lines.forEach(line => {
+        const m = line.match(/^(?:Q?\d+[\.)\s-]+)?(.+?)\s*(?:\[Ans:\s*([A-DTF])\])?$/i);
+        if (m && m[1] && m[1].length > 4) {
+            const ans = (m[2] || "A").toUpperCase();
+            questions.push({ id: "Q" + Date.now() + Math.random(), grade, subject, group: "ALL", testSet: "ALL", type: (ans === "T" || ans === "F") ? "TF" : "MC", question: m[1].trim(), options: {A:"Option A",B:"Option B",C:"Option C",D:"Option D"}, correct: ans, addedBy: (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "admin" });
+            added++;
         }
+    });
+    saveQuestions(); renderQuestions(); setStatus("questionStatus", `Imported ${added} question(s).`, false);
+}
+function importQuestionsWord(ev) { const f = ev.target.files[0]; if (!f || !window.mammoth) return; const r = new FileReader(); r.onload = e => mammoth.extractRawText({ arrayBuffer: e.target.result }).then(res => { document.getElementById("extractedTextBox").value = res.value || ""; }); r.readAsArrayBuffer(f); }
+function importQuestionsPDF(ev) { const f = ev.target.files[0]; if (!f || !window.pdfjsLib) return; const r = new FileReader(); r.onload = async e => { const pdf = await pdfjsLib.getDocument({ data: e.target.result }).promise; let out = ""; for (let p = 1; p <= pdf.numPages; p++) { const pg = await pdf.getPage(p); const tc = await pg.getTextContent(); out += tc.items.map(i => i.str).join(" ") + "\n"; } document.getElementById("extractedTextBox").value = out; }; r.readAsArrayBuffer(f); }
+function importQuestionsImage(ev) { const f = ev.target.files[0]; if (!f || !window.Tesseract) return; Tesseract.recognize(f, "eng").then(({ data }) => { document.getElementById("extractedTextBox").value = (data && data.text) || ""; }); }
+function openCamera() { document.getElementById("cameraBox").classList.remove("hidden"); navigator.mediaDevices.getUserMedia({ video: true }).then(s => { cameraStream = s; document.getElementById("cameraVideo").srcObject = s; }); }
+function captureFromCamera() { const v = document.getElementById("cameraVideo"), c = document.getElementById("cameraCanvas"); c.width = v.videoWidth || 320; c.height = v.videoHeight || 240; c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); importQuestionsImage({ target: { files: [dataURLtoBlob(c.toDataURL("image/png"))] } }); closeCamera(); }
+function closeCamera() { document.getElementById("cameraBox").classList.add("hidden"); if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; } }
+function dataURLtoBlob(u) { const p = u.split(","), m = p[0].match(/:(.*?);/)[1], b = atob(p[1]); let n = b.length; const a = new Uint8Array(n); while (n--) a[n] = b.charCodeAt(n); return new Blob([a], { type: m }); }
+
+/* Teacher Practice Mode */
+let tSimQuestions = [], tSimAnswers = {}, tSimFlags = {}, tSimIndex = 0, tSimTimerInt = null, tSimSecondsLeft = 1800, tSimSubmitted = false;
+function startTeacherPracticeExam() {
+    if (!currentTeacher) return;
+    const sim = document.getElementById("teacherExamSimulator");
+    sim.classList.remove("hidden");
+    document.getElementById("tSimResultBox").classList.add("hidden");
+    tSimSubmitted = false;
+    tSimSecondsLeft = 30 * 60;
+    tSimChangeFilter();
+    clearInterval(tSimTimerInt);
+    tSimTimerInt = setInterval(() => {
+        if (tSimSubmitted) return;
+        tSimSecondsLeft = Math.max(0, tSimSecondsLeft - 1);
+        const m = String(Math.floor(tSimSecondsLeft / 60)).padStart(2, "0");
+        const s = String(tSimSecondsLeft % 60).padStart(2, "0");
+        const el = document.getElementById("tSimTimer");
+        if (el) el.textContent = `Time: ${m}:${s}`;
+        if (tSimSecondsLeft === 0) tSimSubmit();
+    }, 1000);
+}
+function tSimChangeFilter() {
+    if (!currentTeacher) return;
+    const gf = document.getElementById("tSimGradeFilter")?.value || "ALL";
+    const sf = document.getElementById("tSimSetFilter")?.value || "ALL";
+    tSimQuestions = questions.filter(q => {
+        if (q.subject !== currentTeacher.subject) return false;
+        if (gf !== "ALL" && String(q.grade) !== gf) return false;
+        if (sf !== "ALL" && String(q.testSet || "ALL").toLowerCase() !== sf.toLowerCase()) return false;
         return true;
     });
-
-    const sim = document.getElementById("teacherExamSimulator");
-    const resBox = document.getElementById("tSimResultBox");
-    resBox.classList.add("hidden");
-    if (!classifiedPool.length) {
-        sim.classList.remove("hidden");
-        document.getElementById("tSimHeading").textContent = `${currentTeacher.subject} — ${gradeFilter === "ALL" ? "All Grades" : "Grade " + gradeFilter} (${setFilter === "ALL" ? "All Sets" : setFilter})`;
-        document.getElementById("tSimMeta").textContent = `${currentTeacher.name} (${currentTeacher.username}) • 0 Questions`;
-        document.getElementById("tSimQuestionArea").innerHTML = "<div class='question-block'>No questions match this grade and exam/test set yet.</div>";
-        document.getElementById("tSimFlagButtons").innerHTML = "";
+    if (!tSimQuestions.length) {
+        tSimQuestions = questions.filter(q => q.subject === currentTeacher.subject);
+    }
+    tSimAnswers = {}; tSimFlags = {}; tSimIndex = 0; tSimSubmitted = false;
+    document.getElementById("tSimResultBox").classList.add("hidden");
+    document.getElementById("tSimHeading").textContent = `Practice Exam — ${currentTeacher.subject}`;
+    document.getElementById("tSimMeta").textContent = `Grade: ${gf} | Set: ${sf} | Questions: ${tSimQuestions.length}`;
+    renderTeacherSimQuestion();
+}
+function renderTeacherSimQuestion() {
+    const area = document.getElementById("tSimQuestionArea");
+    const flagsBox = document.getElementById("tSimFlagButtons");
+    if (!tSimQuestions.length) {
+        area.innerHTML = `<div class="card-box">No questions found for this filter.</div>`;
+        flagsBox.innerHTML = "";
         return;
     }
-
-    const buckets = {};
-    classifiedPool.forEach(q => {
-        const g = String(q.grade || "Other");
-        const s = normalizeSetLabel(q.testSet);
-        const key = `${gradeOrder[g] || 99}_${setOrder[s] || 99}_${g}_${s}`;
-        if (!buckets[key]) buckets[key] = [];
-        buckets[key].push(q);
-    });
-    tSimQuestions = [];
-    Object.keys(buckets).sort().forEach(k => {
-        tSimQuestions.push(...buckets[k].slice().sort(() => Math.random() - 0.5));
-    });
-
-    tSimAnswers = new Array(tSimQuestions.length).fill("");
-    tSimFlagged = new Array(tSimQuestions.length).fill(false);
-    tSimIndex = 0;
-    tSimSeconds = Math.max(10, tSimQuestions.length) * 60;
-    const gradeLabel = gradeFilter === "ALL" ? "Grades 9–12" : `Grade ${gradeFilter}`;
-    const setLabel = setFilter === "ALL" ? "Test 1/2/3 • Mid • Final" : setFilter;
-    document.getElementById("tSimHeading").textContent = `${currentTeacher.subject} — ${gradeLabel} • ${setLabel}`;
-    document.getElementById("tSimMeta").textContent = `${currentTeacher.name} (${currentTeacher.username}) • ${tSimQuestions.length} Questions`;
-    sim.classList.remove("hidden");
-    clearInterval(tSimTimerId);
-    tSimUpdateTimer();
-    tSimTimerId = setInterval(() => {
-        tSimSeconds--;
-        if (tSimSeconds <= 0) { tSimSeconds = 0; tSimUpdateTimer(); tSimSubmit(); }
-        else tSimUpdateTimer();
-    }, 1000);
-    renderTeacherExamSimulatorQuestion();
+    const q = tSimQuestions[tSimIndex];
+    const picked = tSimAnswers[q.id] || "";
+    const opts = q.type === "TF" ? [["T","True"],["F","False"]] : ["A","B","C","D"].map(k => [k, `${k}. ${(q.options && q.options[k]) || ""}`]);
+    area.innerHTML = `<div class="card-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <b>Question ${tSimIndex + 1} of ${tSimQuestions.length}</b>
+            <button type="button" class="secondary" onclick="tSimToggleFlag('${q.id}')">${tSimFlags[q.id] ? "Unflag" : "Flag"}</button>
+        </div>
+        <div style="margin-bottom:10px;">${q.question || ""}</div>
+        ${q.imageData ? `<img src="${q.imageData}" style="max-width:100%;max-height:220px;border-radius:6px;margin-bottom:10px;">` : ""}
+        <div>${opts.map(([val, lbl]) => `<label style="display:block;padding:8px;margin:4px 0;border:1px solid #cbd5e1;border-radius:8px;cursor:pointer;background:${picked===val?'#dbeafe':'#fff'};">
+            <input type="radio" name="tSimQ" value="${val}" ${picked===val?'checked':''} onchange="tSimPick('${q.id}','${val}')"> ${lbl}
+        </label>`).join("")}</div>
+    </div>`;
+    flagsBox.innerHTML = tSimQuestions.map((item, i) => `<button type="button" class="${tSimFlags[item.id]?'danger':(tSimAnswers[item.id]?'success':'secondary')}" style="padding:4px;font-size:11px;" onclick="tSimGo(${i})">${i+1}</button>`).join("");
+    document.getElementById("tSimPrevBtn").disabled = tSimIndex === 0;
+    document.getElementById("tSimNextBtn").disabled = tSimIndex >= tSimQuestions.length - 1;
 }
-
-function tSimChangeFilter() {
-    const gradeSel = document.getElementById("tSimGradeFilter");
-    const setSel = document.getElementById("tSimSetFilter");
-    startTeacherPracticeExam(gradeSel ? gradeSel.value : "ALL", setSel ? setSel.value : "ALL");
+function tSimPick(qid, val) { tSimAnswers[qid] = val; renderTeacherSimQuestion(); }
+function tSimToggleFlag(qid) { tSimFlags[qid] = !tSimFlags[qid]; renderTeacherSimQuestion(); }
+function tSimGo(i) { tSimIndex = i; renderTeacherSimQuestion(); }
+function tSimPrev() { if (tSimIndex > 0) { tSimIndex--; renderTeacherSimQuestion(); } }
+function tSimNext() { if (tSimIndex < tSimQuestions.length - 1) { tSimIndex++; renderTeacherSimQuestion(); } }
+function tSimSubmit() {
+    tSimSubmitted = true; clearInterval(tSimTimerInt);
+    let correct = 0;
+    const rows = tSimQuestions.map((q, i) => {
+        const ans = tSimAnswers[q.id] || "-";
+        const ok = ans === q.correct;
+        if (ok) correct++;
+        return `<tr><td>${i+1}</td><td>${q.question}</td><td>${ans}</td><td>${q.correct}</td><td>${ok?'Correct':'Wrong'}</td></tr>`;
+    }).join("");
+    const pct = tSimQuestions.length ? ((correct / tSimQuestions.length) * 100).toFixed(1) : "0.0";
+    const box = document.getElementById("tSimResultBox");
+    box.classList.remove("hidden");
+    box.innerHTML = `<h4>Practice Result: ${correct} / ${tSimQuestions.length} (${pct}%)</h4><table><thead><tr><th>#</th><th>Question</th><th>Your Ans</th><th>Correct</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
-
-function tSimChangeGrade() {
-    tSimChangeFilter();
-}
+function closeTeacherExamSimulator() { clearInterval(tSimTimerInt); document.getElementById("teacherExamSimulator").classList.add("hidden"); }
 function openTeacherPracticeWorksheets() {
     if (!currentTeacher) return;
-    const wsList = worksheets.filter(w => w.subject === currentTeacher.subject);
     const runner = document.getElementById("teacherPracticeRunner");
     runner.classList.remove("hidden");
-    if (!wsList.length) { runner.innerHTML = "<p>No worksheets for your subject yet.</p>"; return; }
-    runner.innerHTML = `<h4>Practice Worksheets (${currentTeacher.subject})</h4>` +
-        wsList.map(w => `<div style="margin-bottom:8px;"><b>${w.title}</b> (${(w.questions||[]).length} Qs) — ${(w.questions||[]).map((q,i)=>`<div>Q${i+1}: ${q.question} → <i>${q.correct}</i> (${q.solution||""})</div>`).join("")}</div>`).join("");
+    const mine = worksheets.filter(w => w.subject === currentTeacher.subject);
+    if (!mine.length) { runner.innerHTML = "<p>No worksheets found for your subject.</p>"; return; }
+    runner.innerHTML = `<h4>My Subject Worksheets (${mine.length})</h4>` + mine.map(w => `<div style="border-top:1px solid #e5e7eb;padding:8px 0;"><b>${w.title}</b> (Grade ${w.grade} ${w.section||"ALL"}) — ${(w.questions||[]).length} Qs</div>`).join("");
 }
 
-/* Worksheets + Duplicate Block (#10) + Short Answer Grading (#3) */
-function loadWorksheets() { worksheets = JSON.parse(localStorage.getItem("wgss_worksheets") || "[]"); }
-function saveWorksheetsStorage() { localStorage.setItem("wgss_worksheets", JSON.stringify(worksheets)); scheduleGmailSync(); }
-function toggleWsQuestionFields() { document.getElementById("wsMcBox").classList.toggle("hidden", document.getElementById("wsQType").value !== "MC"); }
+/* Worksheets */
+function toggleWsQuestionFields() { const t = document.getElementById("wsQType").value; document.getElementById("wsMcBox").classList.toggle("hidden", t !== "MC"); }
 function previewWsQuestionImage(ev) { const f = ev.target.files[0]; if (!f) return; compressImage(f, 650, 0.75, d => { currentWsQImageData = d; const img = document.getElementById("wsQImagePreview"); img.src = d; img.classList.remove("hidden"); document.getElementById("clearWsQImgBtn").classList.remove("hidden"); }); }
 function clearWsQuestionImage() { currentWsQImageData = null; document.getElementById("wsQImage").value = ""; document.getElementById("wsQImagePreview").classList.add("hidden"); document.getElementById("clearWsQImgBtn").classList.add("hidden"); }
 function addOrUpdateWsQuestion() {
-    const type = document.getElementById("wsQType").value, question = document.getElementById("wsQText").value.trim(), correct = document.getElementById("wsQCorrect").value.trim(), solution = document.getElementById("wsQSolution").value.trim(), maxMark = parseFloat(document.getElementById("wsQMaxMark").value || "1") || 1;
-    if (!question || !correct) { setStatus("worksheetStatus", "Prompt and answer required.", true); return; }
-    let imageId = editingWsQuestionIndex !== null ? wsDraftQuestions[editingWsQuestionIndex].imageId : null;
-    if (currentWsQImageData) { imageId = "WSIMG_" + Date.now(); savePhotoToDB(imageId, currentWsQImageData); }
-    const obj = { type, question, A: document.getElementById("wsQA").value.trim(), B: document.getElementById("wsQB").value.trim(), C: document.getElementById("wsQC").value.trim(), D: document.getElementById("wsQD").value.trim(), correct, solution, maxMark, imageId };
-    if (editingWsQuestionIndex !== null) { wsDraftQuestions[editingWsQuestionIndex] = obj; editingWsQuestionIndex = null; } else wsDraftQuestions.push(obj);
+    const type = document.getElementById("wsQType").value, prompt = document.getElementById("wsQText").value.trim(), maxMark = parseFloat(document.getElementById("wsQMaxMark").value) || 1, correct = document.getElementById("wsQCorrect").value.trim(), solution = document.getElementById("wsQSolution").value.trim();
+    if (!prompt && !currentWsQImageData) return;
+    const item = { id: "WSQ_" + Date.now() + "_" + Math.random().toString(36).slice(2,6), type, prompt, imageData: currentWsQImageData || null, options: type === "MC" ? { A: document.getElementById("wsQA").value.trim(), B: document.getElementById("wsQB").value.trim(), C: document.getElementById("wsQC").value.trim(), D: document.getElementById("wsQD").value.trim() } : null, maxMark, correct, solution };
+    if (editingWsQuestionIndex !== null) wsDraftQuestions[editingWsQuestionIndex] = item; else wsDraftQuestions.push(item);
     clearWsQuestionDraft(); renderWsDraftQuestions();
 }
-function clearWsQuestionDraft() { editingWsQuestionIndex = null; ["wsQText","wsQA","wsQB","wsQC","wsQD","wsQCorrect","wsQSolution"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; }); document.getElementById("wsQMaxMark").value = 1; clearWsQuestionImage(); }
+function clearWsQuestionDraft() { editingWsQuestionIndex = null; ["wsQText","wsQA","wsQB","wsQC","wsQD","wsQCorrect","wsQSolution","wsQImage"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; }); document.getElementById("wsQMaxMark").value = "1"; clearWsQuestionImage(); }
 function renderWsDraftQuestions() {
-    const b = document.getElementById("wsDraftQuestionsList"); if (!b) return;
-    b.innerHTML = wsDraftQuestions.map((q, i) => `<div style="border:1px solid #ddd;padding:6px;margin-bottom:4px;font-size:12px;"><b>Q${i+1} (${q.type}, ${q.maxMark||1}m):</b> ${q.question} — Ans: <i>${q.correct}</i> <button type="button" class="danger" onclick="wsDraftQuestions.splice(${i},1);renderWsDraftQuestions();">X</button></div>`).join("");
+    const box = document.getElementById("wsDraftQuestionsList"); if (!box) return;
+    box.innerHTML = wsDraftQuestions.map((q, i) => `<div style="border:1px solid #d1d5db;padding:6px;border-radius:4px;margin-bottom:4px;font-size:12px;"><b>Q${i+1} [${q.type}] (${q.maxMark}m):</b> ${q.prompt || "[Image]"} <button type="button" onclick="editWsDraftQuestion(${i})">Edit</button><button type="button" class="danger" onclick="deleteWsDraftQuestion(${i})">Del</button></div>`).join("");
 }
-
-/* Worksheet Import: Word (.docx), PDF (.pdf), Capture Image / OCR (Online + Offline) */
-function updateWsParserStatus(msg, isErr) {
-    const badge = document.getElementById("wsParserModeBadge");
-    const st = document.getElementById("wsParserEngineStatus");
-    const info = document.getElementById("wsImportStatus");
-    const online = navigator.onLine;
-    if (badge) {
-        badge.textContent = online ? "Mode: Online + Offline Ready" : "Mode: Offline Local Cache";
-        badge.className = "badge " + (online ? "active" : "pending");
-    }
-    if (st) st.textContent = (typeof mammoth !== "undefined" ? "DOCX✓ " : "DOCX• ") + (typeof pdfjsLib !== "undefined" ? "PDF✓ " : "PDF• ") + (typeof Tesseract !== "undefined" ? "OCR✓" : "OCR•");
-    if (info && msg) {
-        info.style.color = isErr ? "#b91c1c" : "#166534";
-        info.textContent = msg;
-    }
-}
-window.addEventListener("online", () => updateWsParserStatus("Connection restored. Online + offline worksheet parsers ready.", false));
-window.addEventListener("offline", () => updateWsParserStatus("Offline mode active. Using cached local parsers.", false));
-
-async function extractTextFromDocxBuffer(arrayBuffer) {
-    if (typeof mammoth !== "undefined" && mammoth.extractRawText) {
-        const res = await mammoth.extractRawText({ arrayBuffer });
-        if (res && res.value) return res.value;
-    }
-    // Offline fallback XML parser for .docx (ZIP/Deflate or uncompressed XML)
-    const bytes = new Uint8Array(arrayBuffer);
-    const textDecoder = new TextDecoder("utf-8", { fatal: false });
-    const rawStr = textDecoder.decode(bytes);
-    const docXmlMatch = rawStr.match(/<w:document[\s\S]*<\/w:document>/);
-    const xmlSource = docXmlMatch ? docXmlMatch[0] : rawStr;
-    const parts = [];
-    const pRegex = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g;
-    let pm;
-    while ((pm = pRegex.exec(xmlSource)) !== null) {
-        const runs = [];
-        const tRegex = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g;
-        let tm;
-        while ((tm = tRegex.exec(pm[1])) !== null) runs.push(tm[1]);
-        const line = runs.join("").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
-        if (line) parts.push(line);
-    }
-    if (parts.length) return parts.join("\n");
-    if (typeof DecompressionStream !== "undefined") {
-        // Locate word/document.xml entry in zip local file headers
-        let pos = 0;
-        while (pos + 30 < bytes.length) {
-            if (bytes[pos] === 0x50 && bytes[pos+1] === 0x4b && bytes[pos+2] === 0x03 && bytes[pos+3] === 0x04) {
-                const method = bytes[pos+8] | (bytes[pos+9] << 8);
-                const compSize = (bytes[pos+18]) | (bytes[pos+19] << 8) | (bytes[pos+20] << 16) | (bytes[pos+21] << 24);
-                const nameLen = bytes[pos+26] | (bytes[pos+27] << 8);
-                const extraLen = bytes[pos+28] | (bytes[pos+29] << 8);
-                const name = textDecoder.decode(bytes.subarray(pos+30, pos+30+nameLen));
-                const dataStart = pos + 30 + nameLen + extraLen;
-                const compData = bytes.subarray(dataStart, dataStart + Math.max(0, compSize));
-                if (name === "word/document.xml" && method === 8) {
-                    const ds = new DecompressionStream("deflate-raw");
-                    const writer = ds.writable.getWriter();
-                    writer.write(compData);
-                    writer.close();
-                    const xmlText = await new Response(ds.readable).text();
-                    return xmlText.replace(/<w:p\b[^>]*>/g, "\n").replace(/<[^>]+>/g, " ").replace(/[ \t]+/g, " ").trim();
-                }
-                pos = dataStart + Math.max(0, compSize);
-            } else {
-                pos++;
-            }
-        }
-    }
-    throw new Error("Could not read .docx file offline or online.");
-}
-
-async function importWorksheetWord(ev) {
-    const f = ev.target.files && ev.target.files[0]; if (!f) return;
-    updateWsParserStatus("Reading Word (.docx) worksheet...", false);
-    try {
-        const buf = await f.arrayBuffer();
-        const text = await extractTextFromDocxBuffer(buf);
-        document.getElementById("wsExtractedTextBox").value = text;
-        updateWsParserStatus("Extracted text from " + f.name + ". Review or click Parse & Add.", false);
-    } catch (err) {
-        updateWsParserStatus("Word import error: " + (err && err.message ? err.message : err), true);
-    }
-}
-
-async function extractTextFromPdfBuffer(arrayBuffer) {
-    if (typeof pdfjsLib !== "undefined" && pdfjsLib.getDocument) {
-        try {
-            if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-                pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-            }
-            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer, disableWorker: !navigator.onLine }).promise;
-            let out = "";
-            for (let i = 1; i <= pdf.numPages; i++) {
-                const page = await pdf.getPage(i);
-                const content = await page.getTextContent();
-                out += content.items.map(s => s.str).join(" ") + "\n";
-            }
-            if (out.trim()) return out;
-        } catch (_) {}
-    }
-    // Offline fallback text stream scan for uncompressed PDFs
-    const raw = new TextDecoder("latin1").decode(new Uint8Array(arrayBuffer));
-    const chunks = [];
-    const re = /\(([^()]{2,500})\)/g;
-    let m;
-    while ((m = re.exec(raw)) !== null) {
-        const clean = m[1].replace(/\\[nr()]/g, " ").replace(/[^\x20-\x7E]/g, " ").trim();
-        if (clean.length > 2) chunks.push(clean);
-    }
-    if (chunks.length) return chunks.join(" ");
-    throw new Error("Could not extract PDF text.");
-}
-
-async function importWorksheetPDF(ev) {
-    const f = ev.target.files && ev.target.files[0]; if (!f) return;
-    updateWsParserStatus("Reading PDF (.pdf) worksheet...", false);
-    try {
-        const buf = await f.arrayBuffer();
-        const text = await extractTextFromPdfBuffer(buf);
-        document.getElementById("wsExtractedTextBox").value = text;
-        updateWsParserStatus("Extracted text from " + f.name + ". Review or click Parse & Add.", false);
-    } catch (err) {
-        updateWsParserStatus("PDF import error: " + (err && err.message ? err.message : err), true);
-    }
-}
-
-async function runWsOCR(src) {
-    updateWsParserStatus("Running OCR on image...", false);
-    try {
-        if (typeof Tesseract !== "undefined" && Tesseract.recognize) {
-            const opts = navigator.onLine ? {} : { workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/worker.min.js" };
-            const res = await Tesseract.recognize(src, "eng", opts);
-            const txt = (res && res.data && res.data.text) ? res.data.text.trim() : "";
-            if (txt) {
-                document.getElementById("wsExtractedTextBox").value = txt;
-                updateWsParserStatus("OCR completed. Review or click Parse & Add.", false);
-                return;
-            }
-        }
-        updateWsParserStatus("OCR engine unavailable offline; image attached to draft if needed.", true);
-    } catch (err) {
-        updateWsParserStatus("OCR error (offline/network): " + (err && err.message ? err.message : err), true);
-    }
-}
-
-function importWorksheetImage(ev) {
-    const f = ev.target.files && ev.target.files[0]; if (!f) return;
-    compressImage(f, 800, 0.8, d => {
-        currentWsQImageData = d;
-        const img = document.getElementById("wsQImagePreview");
-        if (img) { img.src = d; img.classList.remove("hidden"); }
-        const btn = document.getElementById("clearWsQImgBtn");
-        if (btn) btn.classList.remove("hidden");
-    });
-    runWsOCR(f);
-}
-
-function openWsCamera() {
-    const box = document.getElementById("wsCameraBox");
-    if (box) box.classList.remove("hidden");
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        updateWsParserStatus("Camera API not supported on this device.", true);
-        return;
-    }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
-        .then(s => {
-            wsCameraStream = s;
-            const v = document.getElementById("wsCameraVideo");
-            if (v) v.srcObject = s;
-            updateWsParserStatus("Camera active. Frame worksheet and click Snap & Parse.", false);
-        })
-        .catch(() => updateWsParserStatus("Camera permission denied or unavailable.", true));
-}
-
-function captureWsCamera() {
-    const v = document.getElementById("wsCameraVideo");
-    const c = document.getElementById("wsCameraCanvas");
-    if (!v || !c) return;
-    c.width = v.videoWidth || 640;
-    c.height = v.videoHeight || 480;
-    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
-    const dataUrl = c.toDataURL("image/jpeg", 0.82);
-    currentWsQImageData = dataUrl;
-    const img = document.getElementById("wsQImagePreview");
-    if (img) { img.src = dataUrl; img.classList.remove("hidden"); }
-    const btn = document.getElementById("clearWsQImgBtn");
-    if (btn) btn.classList.remove("hidden");
-    c.toBlob(b => {
-        if (b) runWsOCR(b);
-        closeWsCamera();
-    }, "image/jpeg", 0.85);
-}
-
-function closeWsCamera() {
-    const box = document.getElementById("wsCameraBox");
-    if (box) box.classList.add("hidden");
-    if (wsCameraStream) {
-        wsCameraStream.getTracks().forEach(t => t.stop());
-        wsCameraStream = null;
-    }
-}
-
-function parseWsExtractedText() {
-    const raw = (document.getElementById("wsExtractedTextBox")?.value || "").trim();
-    if (!raw) {
-        updateWsParserStatus("No extracted text to parse.", true);
-        return;
-    }
-    const defaultMode = document.getElementById("wsParsedDefaultType")?.value || "AUTO";
-    const defaultMax = parseFloat(document.getElementById("wsQMaxMark")?.value || "1") || 1;
-    const blocks = raw.split(/\n(?=(?:Q?\d+[\.\)]\s*))/i).map(b => b.trim()).filter(Boolean);
-    let added = 0;
-
-    blocks.forEach(block => {
-        const lines = block.split("\n").map(l => l.trim()).filter(Boolean);
-        if (!lines.length) return;
-        let qText = lines[0].replace(/^Q?\d+[\.\)]\s*/i, "").trim();
-        if (!qText) return;
-
-        let A = "", B = "", C = "", D = "", ans = "", sol = "";
-        lines.slice(1).forEach(line => {
-            const optM = line.match(/^([A-Da-d])[\)\.\:\-]\s*(.+)$/);
-            if (optM) {
-                const k = optM[1].toUpperCase();
-                if (k === "A") A = optM[2].trim();
-                if (k === "B") B = optM[2].trim();
-                if (k === "C") C = optM[2].trim();
-                if (k === "D") D = optM[2].trim();
-                return;
-            }
-            const ansM = line.match(/^(?:ans(?:wer)?|correct|key)\s*[:=\-]\s*(.+)$/i);
-            if (ansM) { ans = ansM[1].trim(); return; }
-            const solM = line.match(/^(?:sol(?:ution)?|exp(?:lanation)?)\s*[:=\-]\s*(.+)$/i);
-            if (solM) { sol = solM[1].trim(); }
-        });
-
-        let type = "SHORT";
-        if (defaultMode !== "AUTO") {
-            type = defaultMode;
-        } else if (A || B || C || D) {
-            type = "MC";
-        } else if (/^(true|false|t|f)$/i.test(ans) || /\b(true\s*\/\s*false|t\s*\/\s*f)\b/i.test(qText)) {
-            type = "TF";
-        }
-
-        if (!ans) {
-            if (type === "TF") ans = "T";
-            else if (type === "MC") ans = "A";
-            else ans = "Teacher Review";
-        } else if (type === "TF") {
-            ans = /^f/i.test(ans) ? "F" : "T";
-        } else if (type === "MC") {
-            const m = ans.match(/[A-D]/i);
-            ans = m ? m[0].toUpperCase() : "A";
-        }
-
-        wsDraftQuestions.push({
-            type,
-            question: qText,
-            A, B, C, D,
-            correct: ans,
-            solution: sol,
-            maxMark: defaultMax,
-            imageId: null
-        });
-        added++;
-    });
-
-    renderWsDraftQuestions();
-    updateWsParserStatus(`Parsed and added ${added} worksheet question(s) to draft.`, added === 0);
-}
+function editWsDraftQuestion(i) { const q = wsDraftQuestions[i]; if (!q) return; editingWsQuestionIndex = i; document.getElementById("wsQType").value = q.type; toggleWsQuestionFields(); document.getElementById("wsQText").value = q.prompt || ""; document.getElementById("wsQMaxMark").value = q.maxMark || 1; document.getElementById("wsQCorrect").value = q.correct || ""; document.getElementById("wsQSolution").value = q.solution || ""; if (q.options) { ["A","B","C","D"].forEach(k => document.getElementById("wsQ"+k).value = q.options[k] || ""); } }
+function deleteWsDraftQuestion(i) { wsDraftQuestions.splice(i, 1); renderWsDraftQuestions(); }
+function saveWorksheets() { localStorage.setItem("wgss_worksheets", JSON.stringify(worksheets)); scheduleGmailSync(); }
 function saveWorksheet() {
     const title = document.getElementById("wsTitle").value.trim(), grade = document.getElementById("wsGrade").value, section = (document.getElementById("wsSection").value || "ALL").trim().toUpperCase();
     const subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("wsSubject").value;
     const released = document.getElementById("wsReleased").value === "true", showSolutions = document.getElementById("wsShowSolutions").value, instructions = document.getElementById("wsInstructions").value.trim();
-    if (!title || !grade || !subject || !wsDraftQuestions.length) { setStatus("worksheetStatus", "Title, grade, subject, and questions required.", true); return; }
-    if (!editingWorksheetId && worksheets.some(w => w.title.toLowerCase() === title.toLowerCase() && String(w.grade) === String(grade) && w.subject === subject)) { setStatus("worksheetStatus", "Duplicate worksheet blocked.", true); return; }
-    const creator = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
-    if (editingWorksheetId) { const w = worksheets.find(x => x.id === editingWorksheetId); if (w) Object.assign(w, { title, grade, section, subject, released, showSolutions, instructions, questions: wsDraftQuestions.slice() }); }
-    else worksheets.push({ id: "WS_" + Date.now(), title, grade, section, subject, released, showSolutions, instructions, questions: wsDraftQuestions.slice(), createdBy: creator });
-    saveWorksheetsStorage(); renderWorksheets(); clearWorksheetForm(); setStatus("worksheetStatus", "Saved.", false);
+    if (!title || !grade || !subject || !wsDraftQuestions.length) { setStatus("worksheetStatus", "Title, grade, subject and at least 1 question required.", true); return; }
+    const createdBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "admin";
+    const obj = { id: editingWorksheetId || ("WS_" + Date.now()), title, grade, section, subject, released, showSolutions, instructions, questions: JSON.parse(JSON.stringify(wsDraftQuestions)), createdBy, updatedAt: Date.now() };
+    const idx = worksheets.findIndex(w => w.id === obj.id);
+    if (idx >= 0) worksheets[idx] = obj; else worksheets.push(obj);
+    saveWorksheets(); renderWorksheets(); clearWorksheetForm(); setStatus("worksheetStatus", "Saved.", false);
 }
-function editWorksheet(id) { const w = worksheets.find(x => x.id === id); if (!w) return; editingWorksheetId = id; document.getElementById("wsTitle").value = w.title; document.getElementById("wsGrade").value = w.grade; document.getElementById("wsSection").value = w.section; document.getElementById("wsSubject").value = w.subject; document.getElementById("wsReleased").value = String(w.released); document.getElementById("wsShowSolutions").value = w.showSolutions; document.getElementById("wsInstructions").value = w.instructions||""; wsDraftQuestions = (w.questions||[]).slice(); renderWsDraftQuestions(); }
-function deleteWorksheet(id) { if (!confirm("Delete?")) return; worksheets = worksheets.filter(x => x.id !== id); saveWorksheetsStorage(); renderWorksheets(); }
-function clearWorksheetForm() { editingWorksheetId = null; document.getElementById("wsTitle").value = ""; document.getElementById("wsInstructions").value = ""; wsDraftQuestions = []; clearWsQuestionDraft(); renderWsDraftQuestions(); }
+function clearWorksheetForm() { editingWorksheetId = null; wsDraftQuestions = []; editingWsQuestionIndex = null; ["wsTitle","wsGrade","wsSection","wsInstructions"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; }); document.getElementById("wsReleased").value = "true"; document.getElementById("wsShowSolutions").value = "after_submit"; clearWsQuestionDraft(); renderWsDraftQuestions(); }
 function renderWorksheets() {
-    loadWorksheets(); const tbody = document.querySelector("#worksheetsTable tbody"); if (!tbody) return; tbody.innerHTML = "";
-    worksheets.forEach((w, i) => {
-        if (currentRole === "teacher" && currentTeacher && w.subject !== currentTeacher.subject) return;
+    const tbody = document.querySelector("#worksheetsTable tbody"); if (!tbody) return; tbody.innerHTML = "";
+    const list = worksheets.filter(w => currentRole === "admin" || (currentTeacher && (w.createdBy === currentTeacher.username || w.subject === currentTeacher.subject)));
+    list.forEach((w, i) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${w.title}</td><td>G${w.grade} ${w.section}</td><td>${w.subject}</td><td>${(w.questions||[]).length}</td><td>${w.released?'<span class="badge active">Released</span>':'<span class="badge inactive">Draft</span>'}</td><td>${w.createdBy||"Admin"}</td><td><button type="button" onclick="editWorksheet('${w.id}')">Edit</button><button type="button" class="danger" onclick="deleteWorksheet('${w.id}')">Del</button></td>`;
+        tr.innerHTML = `<td>${i+1}</td><td>${w.title}</td><td>${w.grade}/${w.section||"ALL"}</td><td>${w.subject}</td><td>${(w.questions||[]).length}</td><td>${w.released?'<span class="badge active">Released</span>':'<span class="badge inactive">Draft</span>'}</td><td>${w.createdBy||"admin"}</td><td><button type="button" onclick="editWorksheet('${w.id}')">Edit</button><button type="button" class="danger" onclick="deleteWorksheet('${w.id}')">Delete</button></td>`;
         tbody.appendChild(tr);
     });
 }
-function renderWorksheetSubmissions() {
-    const tbody = document.querySelector("#worksheetSubmissionsTable tbody"); if (!tbody) return;
-    const subs = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]"); tbody.innerHTML = "";
-    subs.forEach((s, i) => {
-        if (currentRole === "teacher" && currentTeacher && s.subject !== currentTeacher.subject) return;
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${s.name} (${s.username})</td><td>${s.worksheetTitle}</td><td><b>${s.score}/${s.total}</b></td><td>${s.gradedByTeacher?'<span class="badge active">Graded</span>':'<span class="badge pending">Needs Review</span>'}</td><td>${new Date(s.submittedAt||0).toLocaleString()}</td><td><button type="button" onclick="openWorksheetGrader('${s.id}')">Check &amp; Assign Mark</button></td>`;
-        tbody.appendChild(tr);
-    });
+function editWorksheet(id) { const w = worksheets.find(x => x.id === id); if (!w) return; editingWorksheetId = w.id; document.getElementById("wsTitle").value = w.title; document.getElementById("wsGrade").value = w.grade; document.getElementById("wsSection").value = w.section || "ALL"; document.getElementById("wsSubject").value = w.subject; document.getElementById("wsReleased").value = String(w.released); document.getElementById("wsShowSolutions").value = w.showSolutions || "after_submit"; document.getElementById("wsInstructions").value = w.instructions || ""; wsDraftQuestions = JSON.parse(JSON.stringify(w.questions || [])); renderWsDraftQuestions(); }
+function deleteWorksheet(id) { if (!confirm("Delete worksheet?")) return; worksheets = worksheets.filter(w => w.id !== id); saveWorksheets(); renderWorksheets(); }
+
+function setWsImportStatus(msg, isError) { const el = document.getElementById("wsImportStatus"); if (!el) return; el.style.color = isError ? "#b91c1c" : "#166534"; el.textContent = msg || ""; }
+function updateWsParserBadge() {
+    const badge = document.getElementById("wsParserModeBadge"), st = document.getElementById("wsParserEngineStatus"); if (!badge || !st) return;
+    const hasMammoth = typeof window.mammoth !== "undefined", hasPdf = typeof window.pdfjsLib !== "undefined", hasOcr = typeof window.Tesseract !== "undefined";
+    const online = navigator.onLine;
+    badge.textContent = online ? "Mode: Online + Offline Ready" : "Mode: Offline Local Engine";
+    badge.className = online ? "badge active" : "badge scheduled";
+    st.textContent = `DOCX:${hasMammoth?"OK":"Wait"} | PDF:${hasPdf?"OK":"Wait"} | OCR:${hasOcr?"OK":"Wait"}`;
 }
-function openWorksheetGrader(subId) {
-    const subs = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]");
-    const s = subs.find(x => x.id === subId); if (!s) return;
-    const box = document.getElementById("wsGradingEditor"); box.classList.remove("hidden");
-    let html = `<h4>Grade Worksheet: ${s.name} (${s.username}) — ${s.worksheetTitle}</h4>`;
-    (s.items || []).forEach((it, i) => {
-        const maxM = it.maxMark || 1;
-        const curM = typeof it.assignedMark === "number" ? it.assignedMark : (it.isCorrect ? maxM : 0);
-        html += `<div style="border-bottom:1px solid #ddd;padding:6px 0;">
-            <div><b>Q${i+1} (${it.type}):</b> ${it.question}</div>
-            <div>Student Answer: <b>${it.studentAnswer || "(Blank)"}</b> | Expected: ${it.correct}</div>
-            <label style="display:inline-block;margin-top:4px;">Assigned Mark (Max ${maxM}): <input type="number" id="wsg_mark_${i}" step="0.5" min="0" max="${maxM}" value="${curM}" style="width:90px;display:inline-block;"></label>
-        </div>`;
-    });
-    html += `<button type="button" class="success" style="margin-top:8px;" onclick="saveWorksheetMarks('${s.id}')">Save Marks</button>`;
-    box.innerHTML = html;
+function importWorksheetWord(ev) {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return; updateWsParserBadge();
+    if (!window.mammoth) { setWsImportStatus("DOCX parser not loaded yet.", true); return; }
+    setWsImportStatus("Extracting Word text...", false);
+    const r = new FileReader();
+    r.onload = e => mammoth.extractRawText({ arrayBuffer: e.target.result }).then(res => { document.getElementById("wsExtractedTextBox").value = (res.value || "").trim(); setWsImportStatus("Word text extracted. Click Parse & Add.", false); }).catch(() => setWsImportStatus("Failed to read .docx.", true));
+    r.readAsArrayBuffer(f);
 }
-function saveWorksheetMarks(subId) {
-    const subs = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]");
-    const s = subs.find(x => x.id === subId); if (!s) return;
-    let score = 0, total = 0;
-    (s.items || []).forEach((it, i) => {
-        const maxM = it.maxMark || 1; total += maxM;
-        const val = parseFloat(document.getElementById("wsg_mark_" + i).value || "0");
-        const clamped = Math.max(0, Math.min(maxM, isNaN(val) ? 0 : val));
-        it.assignedMark = clamped; it.isCorrect = clamped >= maxM * 0.5; score += clamped;
+function importWorksheetPDF(ev) {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return; updateWsParserBadge();
+    if (!window.pdfjsLib) { setWsImportStatus("PDF parser not loaded yet.", true); return; }
+    setWsImportStatus("Extracting PDF pages...", false);
+    const r = new FileReader();
+    r.onload = async e => {
+        try {
+            const pdf = await pdfjsLib.getDocument({ data: e.target.result }).promise;
+            let out = "";
+            for (let p = 1; p <= pdf.numPages; p++) { const pg = await pdf.getPage(p); const tc = await pg.getTextContent(); out += tc.items.map(i => i.str).join(" ") + "\n"; }
+            document.getElementById("wsExtractedTextBox").value = out.trim(); setWsImportStatus(`Extracted ${pdf.numPages} PDF page(s).`, false);
+        } catch (_) { setWsImportStatus("Failed to read PDF.", true); }
+    };
+    r.readAsArrayBuffer(f);
+}
+function runWsOcrOnBlob(blobOrFile) {
+    updateWsParserBadge();
+    if (!window.Tesseract) { setWsImportStatus("OCR engine not loaded yet.", true); return; }
+    setWsImportStatus("Running OCR on captured/selected image...", false);
+    Tesseract.recognize(blobOrFile, "eng").then(({ data }) => {
+        const txt = ((data && data.text) || "").trim();
+        document.getElementById("wsExtractedTextBox").value = txt;
+        setWsImportStatus(txt ? "OCR complete. Review and click Parse & Add." : "No readable text detected.", !txt);
+    }).catch(() => setWsImportStatus("OCR failed.", true));
+}
+function importWorksheetImage(ev) { const f = ev.target.files && ev.target.files[0]; if (f) runWsOcrOnBlob(f); }
+function openWsCamera() {
+    updateWsParserBadge();
+    const box = document.getElementById("wsCameraBox"); box.classList.remove("hidden");
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } }).then(s => { wsCameraStream = s; document.getElementById("wsCameraVideo").srcObject = s; setWsImportStatus("Camera ready.", false); }).catch(() => setWsImportStatus("Camera permission denied or unavailable.", true));
+}
+function captureWsCamera() {
+    const v = document.getElementById("wsCameraVideo"), c = document.getElementById("wsCameraCanvas");
+    c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    c.toBlob(blob => { if (blob) runWsOcrOnBlob(blob); }, "image/jpeg", 0.9);
+    closeWsCamera();
+}
+function closeWsCamera() { document.getElementById("wsCameraBox").classList.add("hidden"); if (wsCameraStream) { wsCameraStream.getTracks().forEach(t => t.stop()); wsCameraStream = null; } }
+function parseWsExtractedText() {
+    const raw = (document.getElementById("wsExtractedTextBox").value || "").trim();
+    if (!raw) { setWsImportStatus("No text to parse.", true); return; }
+    const defType = document.getElementById("wsParsedDefaultType").value || "AUTO";
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const parsed = []; let cur = null;
+    const flush = () => {
+        if (!cur || !cur.prompt) return;
+        let type = defType === "AUTO" ? (cur.hasOpts ? "MC" : (/\b(true\s*\/\s*false|t\s*\/\s*f)\b/i.test(cur.prompt) ? "TF" : "SHORT")) : defType;
+        parsed.push({ id: "WSQ_" + Date.now() + "_" + Math.random().toString(36).slice(2,6), type, prompt: cur.prompt, imageData: null, options: type === "MC" ? cur.options : null, maxMark: parseFloat(document.getElementById("wsQMaxMark").value) || 1, correct: cur.correct || "", solution: cur.solution || "" });
+    };
+    lines.forEach(line => {
+        const qm = line.match(/^(?:Q?\d+[\.)\s-]+|Question\s*\d+[:.\s-]+)(.+)$/i);
+        const om = line.match(/^([A-Da-d])[\).:\s-]+(.+)$/);
+        const am = line.match(/^(?:Ans|Answer|Correct)[:\s-]+(.+)$/i);
+        const sm = line.match(/^(?:Sol|Solution|Explanation)[:\s-]+(.+)$/i);
+        if (qm) { flush(); cur = { prompt: qm[1].trim(), options: {A:"",B:"",C:"",D:""}, hasOpts:false, correct:"", solution:"" }; }
+        else if (om && cur) { cur.options[om[1].toUpperCase()] = om[2].trim(); cur.hasOpts = true; }
+        else if (am && cur) { cur.correct = am[1].trim(); }
+        else if (sm && cur) { cur.solution = sm[1].trim(); }
+        else if (!cur && line.length > 4) { cur = { prompt: line, options: {A:"",B:"",C:"",D:""}, hasOpts:false, correct:"", solution:"" }; }
+        else if (cur && !cur.hasOpts) { cur.prompt += " " + line; }
     });
-    s.score = score; s.total = total; s.gradedByTeacher = true; s.updatedAt = Date.now();
-    localStorage.setItem("wgss_worksheet_submissions", JSON.stringify(subs));
-    scheduleGmailSync(); renderWorksheetSubmissions();
-    document.getElementById("wsGradingEditor").classList.add("hidden");
+    flush();
+    if (!parsed.length) { setWsImportStatus("Could not detect questions.", true); return; }
+    wsDraftQuestions = wsDraftQuestions.concat(parsed); renderWsDraftQuestions();
+    setWsImportStatus(`Added ${parsed.length} question(s) to worksheet draft.`, false);
 }
 
-/* Group Exercises (#16) */
-function loadGroupExercises() { groupExercises = JSON.parse(localStorage.getItem("wgss_group_exercises") || "[]"); }
+function renderWorksheetSubmissions() {
+    const tbody = document.querySelector("#worksheetSubmissionsTable tbody"); if (!tbody) return; tbody.innerHTML = "";
+    const subs = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]").filter(s => currentRole === "admin" || (currentTeacher && s.subject === currentTeacher.subject));
+    subs.forEach((s, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${i+1}</td><td>${s.username}</td><td>${s.worksheetTitle}</td><td>${s.score}/${s.maxScore}</td><td>${s.needsGrading?'<span class="badge pending">Needs Grading</span>':'<span class="badge active">Graded</span>'}</td><td>${new Date(s.submittedAt||Date.now()).toLocaleString()}</td><td><button type="button" onclick="openWorksheetGrading('${s.id}')">Grade</button></td>`;
+        tbody.appendChild(tr);
+    });
+}
+function openWorksheetGrading(subId) {
+    const subs = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]");
+    const sub = subs.find(s => s.id === subId); const ws = worksheets.find(w => w.id === (sub && sub.worksheetId));
+    if (!sub || !ws) return;
+    const ed = document.getElementById("wsGradingEditor"); ed.classList.remove("hidden");
+    let html = `<h4>Grading: ${sub.username} — ${ws.title}</h4>`;
+    (ws.questions || []).forEach((q, i) => {
+        const ans = (sub.answers && sub.answers[q.id]) || "";
+        const curGrade = (sub.questionGrades && sub.questionGrades[q.id] !== undefined) ? sub.questionGrades[q.id] : (q.type !== "SHORT" && String(ans).toUpperCase() === String(q.correct||"").toUpperCase() ? (q.maxMark||1) : 0);
+        html += `<div style="border-top:1px solid #cbd5e1;padding:6px 0;"><b>Q${i+1} [${q.type}] (Max ${q.maxMark||1}):</b> ${q.prompt}<br><b>Student Answer:</b> ${ans || "<i>Blank</i>"}<br><b>Expected:</b> ${q.correct || "-"}<br><label>Awarded Mark: <input type="number" id="wsg_${q.id}" step="0.5" min="0" max="${q.maxMark||1}" value="${curGrade}" style="width:90px;display:inline-block;"></label></div>`;
+    });
+    html += `<button type="button" class="success" onclick="saveWorksheetGrading('${sub.id}')">Save Grades &amp; Sync Result</button> <button type="button" class="secondary" onclick="document.getElementById('wsGradingEditor').classList.add('hidden')">Close</button>`;
+    ed.innerHTML = html;
+}
+function saveWorksheetGrading(subId) {
+    const subs = JSON.parse(localStorage.getItem("wgss_worksheet_submissions") || "[]");
+    const sub = subs.find(s => s.id === subId); const ws = worksheets.find(w => w.id === (sub && sub.worksheetId));
+    if (!sub || !ws) return;
+    sub.questionGrades = sub.questionGrades || {}; let total = 0, maxTotal = 0;
+    (ws.questions || []).forEach(q => { const mm = parseFloat(q.maxMark) || 1; maxTotal += mm; const inp = document.getElementById("wsg_" + q.id); const val = inp ? Math.max(0, Math.min(mm, parseFloat(inp.value) || 0)) : 0; sub.questionGrades[q.id] = val; total += val; });
+    sub.score = total; sub.maxScore = maxTotal; sub.needsGrading = false; sub.gradedAt = Date.now(); sub.updatedAt = Date.now();
+    localStorage.setItem("wgss_worksheet_submissions", JSON.stringify(subs));
+    const res = JSON.parse(localStorage.getItem("wgss_results") || "[]");
+    const stu = students.find(s => s.username === sub.username) || {};
+    const existingIdx = res.findIndex(r => r.sourceType === "worksheet" && r.sourceId === sub.id);
+    const rec = { id: existingIdx >= 0 ? res[existingIdx].id : ("R_WS_" + Date.now()), sourceType: "worksheet", sourceId: sub.id, username: sub.username, name: stu.first ? `${stu.first} ${stu.father} ${stu.grand||""}`.trim() : sub.username, grade: stu.grade || ws.grade, section: stu.section || ws.section || "ALL", subject: ws.subject, testTitle: "Worksheet: " + ws.title, score: total, total: maxTotal, percentage: maxTotal ? ((total / maxTotal) * 100).toFixed(1) : "0.0", activeOnExam: true, date: new Date().toLocaleString(), updatedAt: Date.now() };
+    if (existingIdx >= 0) res[existingIdx] = rec; else res.push(rec);
+    localStorage.setItem("wgss_results", JSON.stringify(res));
+    scheduleGmailSync(); renderWorksheetSubmissions(); loadResults(); document.getElementById("wsGradingEditor").classList.add("hidden");
+}
+
+/* Group Exercises */
+function addGroupMemberByAdmin() { const u = document.getElementById("grpMemberInput").value.trim(); if (!u) return; if (!grpDraftMembers.includes(u)) grpDraftMembers.push(u); document.getElementById("grpMemberInput").value = ""; renderGrpMemberChips(); }
+function removeGroupMemberByAdmin(u) { grpDraftMembers = grpDraftMembers.filter(x => x !== u); renderGrpMemberChips(); }
+function renderGrpMemberChips() { document.getElementById("grpMembersChips").innerHTML = grpDraftMembers.map(u => `<span class="group-member-chip">${u} <a href="javascript:void(0)" onclick="removeGroupMemberByAdmin('${u}')" style="color:#b91c1c;text-decoration:none;font-weight:bold;">×</a></span>`).join(""); }
 function saveGroupExercises() { localStorage.setItem("wgss_group_exercises", JSON.stringify(groupExercises)); scheduleGmailSync(); }
-function addGroupMemberByAdmin() {
-    const u = (document.getElementById("grpMemberInput").value || "").trim(); if (!u) return;
-    if (!grpDraftMembers.includes(u)) grpDraftMembers.push(u);
-    document.getElementById("grpMemberInput").value = ""; renderGrpMemberChips();
-}
-function renderGrpMemberChips() {
-    document.getElementById("grpMembersChips").innerHTML = grpDraftMembers.map((u, i) => `<span class="group-member-chip">${u} <b style="cursor:pointer;" onclick="grpDraftMembers.splice(${i},1);renderGrpMemberChips();">×</b></span>`).join("");
-}
 function saveGroupExercise() {
     const title = document.getElementById("grpTitle").value.trim(), grade = document.getElementById("grpGrade").value;
     const subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("grpSubject").value;
-    const qs = (document.getElementById("grpQuestionsText").value || "").split("\n").map(l=>l.trim()).filter(Boolean);
-    const maxMark = parseFloat(document.getElementById("grpMaxMark").value || "10") || 10;
-    if (!title || !qs.length) { setStatus("grpStatus", "Title and questions required.", true); return; }
-    if (editingGroupId) { const g = groupExercises.find(x => x.id === editingGroupId); if (g) Object.assign(g, { title, grade, subject, questions: qs, arrangedMembers: grpDraftMembers.slice(), maxMark }); }
-    else groupExercises.push({ id: "GRP_" + Date.now(), title, grade, subject, questions: qs, arrangedMembers: grpDraftMembers.slice(), maxMark, createdBy: (currentTeacher&&currentTeacher.username)||"Admin" });
+    const questionsList = document.getElementById("grpQuestionsText").value.split("\n").map(l => l.trim()).filter(Boolean);
+    const maxMark = parseFloat(document.getElementById("grpMaxMark").value) || 10;
+    if (!title || !questionsList.length) { setStatus("grpStatus", "Title and questions required.", true); return; }
+    const obj = { id: editingGroupId || ("GRP_" + Date.now()), title, grade, subject, arrangedMembers: grpDraftMembers.slice(), questions: questionsList, maxMark, createdBy: (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "admin", updatedAt: Date.now() };
+    const idx = groupExercises.findIndex(g => g.id === obj.id); if (idx >= 0) groupExercises[idx] = obj; else groupExercises.push(obj);
     saveGroupExercises(); renderGroupExercises(); clearGroupExerciseForm(); setStatus("grpStatus", "Saved.", false);
 }
-function editGroupExercise(id) { const g = groupExercises.find(x => x.id === id); if (!g) return; editingGroupId = id; document.getElementById("grpTitle").value = g.title; document.getElementById("grpGrade").value = g.grade; document.getElementById("grpSubject").value = g.subject; document.getElementById("grpQuestionsText").value = (g.questions||[]).join("\n"); document.getElementById("grpMaxMark").value = g.maxMark||10; grpDraftMembers = (g.arrangedMembers||[]).slice(); renderGrpMemberChips(); }
-function deleteGroupExercise(id) { if (!confirm("Delete?")) return; groupExercises = groupExercises.filter(x => x.id !== id); saveGroupExercises(); renderGroupExercises(); }
-function clearGroupExerciseForm() { editingGroupId = null; document.getElementById("grpTitle").value = ""; document.getElementById("grpQuestionsText").value = ""; grpDraftMembers = []; renderGrpMemberChips(); }
+function clearGroupExerciseForm() { editingGroupId = null; grpDraftMembers = []; ["grpTitle","grpQuestionsText","grpMemberInput"].forEach(id => document.getElementById(id).value = ""); document.getElementById("grpMaxMark").value = "10"; renderGrpMemberChips(); }
 function renderGroupExercises() {
-    loadGroupExercises(); const tbody = document.querySelector("#groupExercisesTable tbody"); if (!tbody) return; tbody.innerHTML = "";
-    groupExercises.forEach((g, i) => {
+    const tbody = document.querySelector("#groupExercisesTable tbody"); if (!tbody) return; tbody.innerHTML = "";
+    groupExercises.filter(g => currentRole === "admin" || (currentTeacher && g.subject === currentTeacher.subject)).forEach((g, i) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${g.title}</td><td>G${g.grade}</td><td>${g.subject}</td><td>${(g.arrangedMembers||[]).join(", ")||"-"}</td><td>${g.maxMark}</td><td><button type="button" onclick="editGroupExercise('${g.id}')">Edit</button><button type="button" class="danger" onclick="deleteGroupExercise('${g.id}')">Del</button></td>`;
+        tr.innerHTML = `<td>${i+1}</td><td>${g.title}</td><td>${g.grade}</td><td>${g.subject}</td><td>${(g.arrangedMembers||[]).join(", ") || "-"}</td><td>${g.maxMark}</td><td><button type="button" onclick="editGroupExercise('${g.id}')">Edit</button><button type="button" class="danger" onclick="deleteGroupExercise('${g.id}')">Delete</button></td>`;
         tbody.appendChild(tr);
     });
 }
+function editGroupExercise(id) { const g = groupExercises.find(x => x.id === id); if (!g) return; editingGroupId = g.id; document.getElementById("grpTitle").value = g.title; document.getElementById("grpGrade").value = g.grade; document.getElementById("grpSubject").value = g.subject; grpDraftMembers = (g.arrangedMembers || []).slice(); renderGrpMemberChips(); document.getElementById("grpQuestionsText").value = (g.questions || []).join("\n"); document.getElementById("grpMaxMark").value = g.maxMark || 10; }
+function deleteGroupExercise(id) { if (!confirm("Delete?")) return; groupExercises = groupExercises.filter(g => g.id !== id); saveGroupExercises(); renderGroupExercises(); }
 function renderGroupSubmissions() {
-    const tbody = document.querySelector("#groupSubmissionsTable tbody"); if (!tbody) return;
-    const subs = JSON.parse(localStorage.getItem("wgss_group_submissions") || "[]"); tbody.innerHTML = "";
+    const tbody = document.querySelector("#groupSubmissionsTable tbody"); if (!tbody) return; tbody.innerHTML = "";
+    const subs = JSON.parse(localStorage.getItem("wgss_group_submissions") || "[]").filter(s => currentRole === "admin" || (currentTeacher && s.subject === currentTeacher.subject));
     subs.forEach((s, i) => {
-        const members = Array.from(new Set([...(s.arrangedMembers||[]), ...(s.studentAddedMembers||[])])).join(", ");
+        const members = Array.from(new Set([].concat(s.arrangedMembers || [], s.studentAddedMembers || [], s.leader ? [s.leader] : [])));
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${s.leaderUsername}</td><td>${s.exerciseTitle}</td><td>${members}</td><td><b>${s.assignedMark ?? "Pending"} / ${s.maxMark || 10}</b></td><td><button type="button" onclick="openGroupGrader('${s.id}')">View &amp; Assign Mark</button></td>`;
+        tr.innerHTML = `<td>${i+1}</td><td>${s.groupName || s.leader}</td><td>${s.exerciseTitle}</td><td>${members.join(", ")}</td><td>${s.score !== undefined ? (s.score + "/" + s.maxMark) : "Pending"}</td><td><button type="button" onclick="openGroupGrading('${s.id}')">Grade</button></td>`;
         tbody.appendChild(tr);
     });
 }
-function openGroupGrader(subId) {
+function openGroupGrading(subId) {
     const subs = JSON.parse(localStorage.getItem("wgss_group_submissions") || "[]");
-    const s = subs.find(x => x.id === subId); if (!s) return;
+    const sub = subs.find(s => s.id === subId); if (!sub) return;
     const box = document.getElementById("grpGradingBox"); box.classList.remove("hidden");
-    const answersHtml = (s.answers || []).map((a, i) => `<div style="margin-bottom:6px;"><b>Q${i+1}:</b> ${a.question}<br><b>Short Answer:</b> ${a.answer || "(Blank)"}</div>`).join("");
-    box.innerHTML = `<h4>${s.exerciseTitle} — Leader: ${s.leaderUsername}</h4>${answersHtml}<label>Assign Mark (Max ${s.maxMark||10}): <input type="number" id="grpMarkInput" step="0.5" min="0" max="${s.maxMark||10}" value="${s.assignedMark ?? 0}" style="width:100px;display:inline-block;"></label><button type="button" class="success" onclick="saveGroupMark('${s.id}')">Save Mark</button>`;
+    const answersHtml = (sub.answers || []).map((a, i) => `<div style="margin:4px 0;"><b>Q${i+1}:</b> ${a.question}<br><i>Answer:</i> ${a.answer || "-"}</div>`).join("");
+    box.innerHTML = `<h4>Grading Group: ${sub.groupName || sub.leader} — ${sub.exerciseTitle}</h4>${answersHtml}<div class="field"><label>Awarded Mark (Max ${sub.maxMark || 10})</label><input type="number" id="grpGradeInput" step="0.5" min="0" max="${sub.maxMark || 10}" value="${sub.score || 0}"></div><div class="field"><label>Teacher Feedback</label><input type="text" id="grpFeedbackInput" value="${sub.feedback || ""}"></div><button type="button" class="success" onclick="saveGroupGrade('${sub.id}')">Save &amp; Apply Mark to All Members</button> <button type="button" class="secondary" onclick="document.getElementById('grpGradingBox').classList.add('hidden')">Close</button>`;
 }
-function saveGroupMark(subId) {
+function saveGroupGrade(subId) {
     const subs = JSON.parse(localStorage.getItem("wgss_group_submissions") || "[]");
-    const s = subs.find(x => x.id === subId); if (!s) return;
-    s.assignedMark = parseFloat(document.getElementById("grpMarkInput").value || "0") || 0;
-    s.updatedAt = Date.now();
+    const sub = subs.find(s => s.id === subId); if (!sub) return;
+    const score = parseFloat(document.getElementById("grpGradeInput").value) || 0;
+    const maxMark = parseFloat(sub.maxMark) || 10;
+    sub.score = score; sub.feedback = document.getElementById("grpFeedbackInput").value.trim(); sub.gradedAt = Date.now(); sub.updatedAt = Date.now();
     localStorage.setItem("wgss_group_submissions", JSON.stringify(subs));
-    scheduleGmailSync(); renderGroupSubmissions(); document.getElementById("grpGradingBox").classList.add("hidden");
-}
-
-/* Live Exam Room Board (#6) + Online Taker Preview (#12) */
-function renderLiveExamRoomBoard() {
-    const tbody = document.querySelector("#liveExamRoomTable tbody"); if (!tbody) return;
-    const now = Date.now();
-    const sessions = [];
-    for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith("wgss_exam_state_")) {
-            try {
-                const st = JSON.parse(localStorage.getItem(k) || "null");
-                if (st && st.username && st.scheduleId) sessions.push({ key: k, st });
-            } catch (_) {}
-        }
-    }
-    tbody.innerHTML = "";
-    sessions.forEach(({ key, st }, i) => {
-        const stu = students.find(s => s.username === st.username) || {};
-        const sc = examSchedules.find(x => x.id === st.scheduleId) || {};
-        const online = (now - (st.lastSeenAt || st.lastSavedAt || 0)) < 25000;
-        const totalSec = (sc.duration || 40) * 60;
-        const remSec = Math.max(0, Number(st.time || 0));
-        const usedSec = Math.max(0, totalSec - remSec);
-        const fmt = s => `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${stu.first||""} ${stu.father||""} (${st.username})</td><td>G${stu.grade||""} ${stu.section||""} / ${stu.group||"ALL"}</td><td>${st.subject||""}</td><td>${online?'<span class="live-dot-on">● Online</span>':'<span class="live-dot-off">○ Offline</span>'}</td><td>${fmt(usedSec)}</td><td>${fmt(remSec)}</td><td><button type="button" class="success" onclick="forceSubmitStudentExam('${key}')">Force Submit</button><button type="button" class="danger" onclick="removeExamTakerSession('${key}')">Remove</button></td>`;
-        tbody.appendChild(tr);
+    const members = Array.from(new Set([].concat(sub.arrangedMembers || [], sub.studentAddedMembers || [], sub.leader ? [sub.leader] : [])));
+    const res = JSON.parse(localStorage.getItem("wgss_results") || "[]");
+    members.forEach(u => {
+        const stu = students.find(s => s.username === u) || {};
+        const idx = res.findIndex(r => r.sourceType === "group" && r.sourceId === sub.id && r.username === u);
+        const rec = { id: idx >= 0 ? res[idx].id : ("R_GRP_" + Date.now() + "_" + u), sourceType: "group", sourceId: sub.id, username: u, name: stu.first ? `${stu.first} ${stu.father} ${stu.grand||""}`.trim() : u, grade: stu.grade || sub.grade || "", section: stu.section || "", subject: sub.subject, testTitle: "Group: " + sub.exerciseTitle, score, total: maxMark, percentage: maxMark ? ((score / maxMark) * 100).toFixed(1) : "0.0", activeOnExam: true, date: new Date().toLocaleString(), updatedAt: Date.now() };
+        if (idx >= 0) res[idx] = rec; else res.push(rec);
     });
-}
-function forceSubmitStudentExam(key) {
-    if (!confirm("Force submit this student's exam now?")) return;
-    try {
-        const st = JSON.parse(localStorage.getItem(key) || "null"); if (!st) return;
-        const stu = students.find(s => s.username === st.username) || { username: st.username, first: st.username, father: "", grade: "", section: "" };
-        const qs = st.questions || [], ans = st.answers || [];
-        let score = 0, total = 0;
-        qs.forEach((q, i) => { const m = q.type === "TF" ? markSettings.tfMark : markSettings.mcMark; total += m; if (ans[i] === q.correct) score += m; });
-        const rec = { id: "R" + Date.now(), scheduleId: st.scheduleId, examTitle: st.subject + " Exam (Force Submitted)", username: st.username, name: `${stu.first} ${stu.father}`.trim(), grade: stu.grade, section: stu.section||"", subject: st.subject, score, total, percent: total>0?Math.round(score/total*100):0, showInExamPage: true, questions: qs, answers: ans };
-        const res = JSON.parse(localStorage.getItem("wgss_results") || "[]"); res.push(rec);
-        localStorage.setItem("wgss_results", JSON.stringify(res));
-        localStorage.removeItem(key);
-        scheduleGmailSync(); renderLiveExamRoomBoard(); loadResults();
-    } catch (_) {}
-}
-function removeExamTakerSession(key) {
-    if (!confirm("Remove this exam taker's saved session?")) return;
-    localStorage.removeItem(key);
-    scheduleGmailSync(); renderLiveExamRoomBoard();
-}
-function renderOnlineTakerPreview() {
-    const box = document.getElementById("onlineTakerPreviewBox"); if (!box) return;
-    const now = Date.now(), activeUsers = [];
-    for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith("wgss_exam_state_")) {
-            try {
-                const st = JSON.parse(localStorage.getItem(k) || "null");
-                if (st && (now - (st.lastSeenAt || st.lastSavedAt || 0)) < 25000) activeUsers.push(st);
-            } catch (_) {}
-        }
-    }
-    if (!activeUsers.length) { box.innerHTML = "<p style='color:#6b7280;font-size:13px;'>No online exam takers right now.</p>"; return; }
-    box.innerHTML = activeUsers.map(st => {
-        const stu = students.find(s => s.username === st.username) || {};
-        return `<div class="grade-group-box"><b>${stu.first||""} ${stu.father||""}</b><br><small>${st.username} • G${stu.grade||""} ${stu.section||""} • Group ${stu.group||"ALL"}<br>Subject: ${st.subject} • Phone: ${stu.phone||"-"}</small></div>`;
-    }).join("");
+    localStorage.setItem("wgss_results", JSON.stringify(res));
+    scheduleGmailSync(); renderGroupSubmissions(); loadResults(); document.getElementById("grpGradingBox").classList.add("hidden");
 }
 
-/* Exam Schedules & Re-Entry */
-function loadExamSchedules() {
-    examSchedules = JSON.parse(localStorage.getItem("wgss_exam_schedules") || "[]");
-    examMasterEnabled = localStorage.getItem("wgss_exam_master_enabled") !== "false";
-    reentryMode = localStorage.getItem("wgss_reentry_mode") || "specific";
-    const ms = document.getElementById("reentryModeSelect"); if (ms) ms.value = reentryMode;
-}
-function saveReentryPolicy() { reentryMode = document.getElementById("reentryModeSelect").value; localStorage.setItem("wgss_reentry_mode", reentryMode); scheduleGmailSync(); renderReentryPanel(); }
+/* Exam Settings, Live Room Board & Re-Entry */
+function loadExamSchedules() { examSchedules = JSON.parse(localStorage.getItem("wgss_exam_schedules") || "[]"); examMasterEnabled = localStorage.getItem("wgss_exam_master_enabled") !== "false"; reentryMode = localStorage.getItem("wgss_reentry_mode") || "specific"; }
 function saveExamSchedules() { localStorage.setItem("wgss_exam_schedules", JSON.stringify(examSchedules)); scheduleGmailSync(); }
 function toggleScheduleFields() { document.getElementById("scheduleWindowFields").classList.toggle("hidden", document.getElementById("examScheduleMode").value !== "window"); }
-function setMasterExamEnabled(en) { if (currentRole !== "admin") return; examMasterEnabled = en; localStorage.setItem("wgss_exam_master_enabled", String(en)); saveExamSchedules(); renderExamSchedules(); }
+function setMasterExamEnabled(en) { examMasterEnabled = en; localStorage.setItem("wgss_exam_master_enabled", String(en)); scheduleGmailSync(); renderMasterExamControl(); renderExamSchedules(); }
+function saveReentryPolicy() { reentryMode = document.getElementById("reentryModeSelect").value; localStorage.setItem("wgss_reentry_mode", reentryMode); scheduleGmailSync(); renderMasterExamControl(); }
+function renderMasterExamControl() {
+    const isAdmin = currentRole === "admin";
+    document.getElementById("adminMasterExamBox").classList.toggle("hidden", !isAdmin);
+    document.getElementById("teacherExamNoticeBox").classList.toggle("hidden", isAdmin);
+    if (isAdmin) { document.getElementById("masterExamStatusText").innerHTML = `Status: ${examMasterEnabled ? '<span class="badge active">ENABLED</span>' : '<span class="badge inactive">PAUSED</span>'}`; document.getElementById("reentryModeSelect").value = reentryMode; }
+    else document.getElementById("teacherExamNoticeText").textContent = `Master Exam Control: ${examMasterEnabled ? "ENABLED" : "PAUSED"}.`;
+}
+function isScheduleCurrentlyLive(sc) {
+    if (!examMasterEnabled || !sc.active) return false;
+    if (sc.scheduleMode !== "window") return true;
+    const now = Date.now(), s = sc.startAt ? new Date(sc.startAt).getTime() : null, e = sc.endAt ? new Date(sc.endAt).getTime() : null;
+    if (s && now < s) return false; if (e && now > e) return false; return true;
+}
 function saveExamSchedule() {
     const grade = document.getElementById("examGrade").value, section = (document.getElementById("examSection").value || "ALL").trim().toUpperCase();
     const subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("examSubject").value;
-    const rawTitle = (document.getElementById("examTitle").value || "").trim(), title = rawTitle || (subject + " Exam");
-    const duration = parseInt(document.getElementById("examDuration").value || "40", 10), scheduleMode = document.getElementById("examScheduleMode").value;
-    const startAt = document.getElementById("examStartAt").value, endAt = document.getElementById("examEndAt").value, active = document.getElementById("examActive").value === "true";
-    if (!grade || !subject || !duration) return;
-    const owner = (currentTeacher && currentTeacher.username) || "Admin";
-    if (editingScheduleId) { const sc = examSchedules.find(x => x.id === editingScheduleId); if (sc) Object.assign(sc, { grade, section, subject, title, testSet: rawTitle || "ALL", duration, scheduleMode, startAt, endAt, active }); }
-    else examSchedules.push({ id: "EX_" + Date.now(), grade, section, subject, title, testSet: rawTitle || "ALL", duration, scheduleMode, startAt, endAt, active, createdBy: owner });
-    saveExamSchedules(); renderExamSchedules(); clearExamScheduleForm();
+    const title = (document.getElementById("examTitle").value || "ALL").trim() || "ALL", duration = parseInt(document.getElementById("examDuration").value, 10) || 40;
+    const scheduleMode = document.getElementById("examScheduleMode").value, startAt = document.getElementById("examStartAt").value, endAt = document.getElementById("examEndAt").value;
+    const active = document.getElementById("examActive").value === "true";
+    if (!grade || !subject) { setStatus("examStatus", "Grade and subject required.", true); return; }
+    const owner = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "admin";
+    const obj = { id: editingScheduleId || ("SCH_" + Date.now()), grade, section, subject, title, duration, scheduleMode, startAt, endAt, active, owner };
+    const idx = examSchedules.findIndex(x => x.id === obj.id); if (idx >= 0) examSchedules[idx] = obj; else examSchedules.push(obj);
+    saveExamSchedules(); renderExamSchedules(); clearExamScheduleForm(); setStatus("examStatus", "Saved.", false);
 }
-function editExamSchedule(id) { const sc = examSchedules.find(x => x.id === id); if (!sc) return; editingScheduleId = id; document.getElementById("examGrade").value = sc.grade; document.getElementById("examSection").value = sc.section; document.getElementById("examSubject").value = sc.subject; document.getElementById("examTitle").value = sc.title; document.getElementById("examDuration").value = sc.duration; document.getElementById("examScheduleMode").value = sc.scheduleMode||"manual"; document.getElementById("examStartAt").value = sc.startAt||""; document.getElementById("examEndAt").value = sc.endAt||""; document.getElementById("examActive").value = String(sc.active); toggleScheduleFields(); }
-function toggleExamScheduleActive(id) { const sc = examSchedules.find(x => x.id === id); if (!sc) return; sc.active = !sc.active; saveExamSchedules(); renderExamSchedules(); }
+function editExamSchedule(id) { const sc = examSchedules.find(x => x.id === id); if (!sc) return; editingScheduleId = sc.id; document.getElementById("examGrade").value = sc.grade; document.getElementById("examSection").value = sc.section || "ALL"; document.getElementById("examSubject").value = sc.subject; document.getElementById("examTitle").value = sc.title || "ALL"; document.getElementById("examDuration").value = sc.duration || 40; document.getElementById("examScheduleMode").value = sc.scheduleMode || "manual"; toggleScheduleFields(); document.getElementById("examStartAt").value = sc.startAt || ""; document.getElementById("examEndAt").value = sc.endAt || ""; document.getElementById("examActive").value = String(sc.active); }
 function deleteExamSchedule(id) { if (!confirm("Delete?")) return; examSchedules = examSchedules.filter(x => x.id !== id); saveExamSchedules(); renderExamSchedules(); }
-function clearExamScheduleForm() { editingScheduleId = null; document.getElementById("examTitle").value = ""; document.getElementById("examDuration").value = 40; }
+function clearExamScheduleForm() { editingScheduleId = null; ["examGrade","examSection","examTitle","examStartAt","examEndAt"].forEach(id => document.getElementById(id).value = ""); document.getElementById("examDuration").value = "40"; document.getElementById("examScheduleMode").value = "manual"; toggleScheduleFields(); document.getElementById("examActive").value = "true"; }
 function renderExamSchedules() {
-    const mb = document.getElementById("adminMasterExamBox"), tn = document.getElementById("teacherExamNoticeBox");
-    if (currentRole === "admin") { mb.classList.remove("hidden"); tn.classList.add("hidden"); document.getElementById("masterExamStatusText").innerHTML = examMasterEnabled ? '<span class="badge active">ENABLED</span>' : '<span class="badge inactive">PAUSED</span>'; }
-    else { mb.classList.add("hidden"); tn.classList.remove("hidden"); document.getElementById("teacherExamNoticeText").textContent = `Master Exam Control: ${examMasterEnabled ? "ENABLED" : "PAUSED"}`; }
-    const tbody = document.querySelector("#examSchedulesTable tbody"), extraSel = document.getElementById("extraTimeTarget"); if (!tbody) return; tbody.innerHTML = "";
-    if (extraSel) extraSel.innerHTML = '<option value="ALL">All Active Exams</option>';
+    renderMasterExamControl();
+    const tbody = document.querySelector("#examSchedulesTable tbody"); if (!tbody) return; tbody.innerHTML = "";
     examSchedules.forEach((sc, i) => {
-        if (currentRole === "teacher" && currentTeacher && sc.subject !== currentTeacher.subject) return;
+        const live = isScheduleCurrentlyLive(sc);
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>G${sc.grade}</td><td>${sc.section}</td><td>${sc.subject}</td><td>${sc.title}</td><td>${sc.duration}m</td><td>${sc.scheduleMode}</td><td>${sc.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Off</span>'}</td><td>${sc.createdBy||"Admin"}</td><td><button type="button" onclick="toggleExamScheduleActive('${sc.id}')">${sc.active?"Off":"On"}</button><button type="button" onclick="editExamSchedule('${sc.id}')">Edit</button><button type="button" class="danger" onclick="deleteExamSchedule('${sc.id}')">Del</button></td>`;
+        tr.innerHTML = `<td>${i+1}</td><td>${sc.grade}</td><td>${sc.section}</td><td>${sc.subject}</td><td>${sc.title}</td><td>${sc.duration}m</td><td>${sc.scheduleMode==="window"?((sc.startAt||"").replace("T"," ")+" → "+(sc.endAt||"").replace("T"," ")):"Manual"}</td><td>${live?'<span class="badge active">LIVE</span>':'<span class="badge inactive">OFF</span>'}</td><td>${sc.owner||"admin"}</td><td><button type="button" onclick="editExamSchedule('${sc.id}')">Edit</button><button type="button" class="danger" onclick="deleteExamSchedule('${sc.id}')">Del</button></td>`;
         tbody.appendChild(tr);
-        if (extraSel) { const o = document.createElement("option"); o.value = sc.id; o.textContent = `${sc.title} (G${sc.grade})`; extraSel.appendChild(o); }
     });
+    const et = document.getElementById("extraTimeTarget"), mp = document.getElementById("manualPermSchedule");
+    if (et) et.innerHTML = '<option value="ALL">All Active Exams</option>' + examSchedules.map(s => `<option value="${s.id}">G${s.grade} ${s.section} - ${s.subject} (${s.title})</option>`).join("");
+    if (mp) mp.innerHTML = examSchedules.map(s => `<option value="${s.id}">G${s.grade} ${s.section} - ${s.subject} (${s.title})</option>`).join("");
+    const es = document.getElementById("extraTimeStudent"), mps = document.getElementById("manualPermStudent");
+    const sOpts = students.map(s => `<option value="${s.username}">${s.username} - ${s.first} ${s.father}</option>`).join("");
+    if (es) es.innerHTML = '<option value="ALL">All Students</option>' + sOpts;
+    if (mps) mps.innerHTML = sOpts;
 }
 function applyExtraTime() {
-    const extra = parseInt(document.getElementById("extraTime").value || "0", 10);
-    if (!extra) return;
-    localStorage.setItem("wgss_exam_extra_time", JSON.stringify({ minutes: extra, targetId: document.getElementById("extraTimeTarget").value, targetStudent: document.getElementById("extraTimeStudent").value, ts: Date.now() }));
-    scheduleGmailSync(); setStatus("extraTimeStatus", `Added +${extra} min.`, false);
+    const targetId = document.getElementById("extraTimeTarget").value, username = document.getElementById("extraTimeStudent").value, minutes = parseInt(document.getElementById("extraTime").value, 10) || 5;
+    localStorage.setItem("wgss_exam_extra_time", JSON.stringify({ targetId, username, minutes, appliedAt: Date.now() }));
+    scheduleGmailSync(); setStatus("extraTimeStatus", `Added +${minutes} min.`, false);
 }
-function getReentryPermissions() { return JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}"); }
-function saveReentryPermissions(o) { localStorage.setItem("wgss_reentry_permissions", JSON.stringify(o)); scheduleGmailSync(); }
+
+/* Live Exam Room Board & Online Taker Preview */
+function getLiveSessionsMap() { return JSON.parse(localStorage.getItem("wgss_live_exam_sessions") || "{}"); }
+function saveLiveSessionsMap(m) { localStorage.setItem("wgss_live_exam_sessions", JSON.stringify(m)); }
+function formatDurationSec(sec) { const s = Math.max(0, Math.floor(sec || 0)); const m = Math.floor(s / 60); const r = s % 60; return `${m}m ${String(r).padStart(2,"0")}s`; }
+function renderLiveExamRoomBoard() {
+    const tbody = document.querySelector("#liveExamRoomTable tbody"); if (!tbody) return;
+    const map = getLiveSessionsMap(); const now = Date.now();
+    const entries = Object.values(map).filter(sess => {
+        if (!sess || !sess.username) return false;
+        if (currentRole === "teacher" && currentTeacher && sess.subject !== currentTeacher.subject) return false;
+        return true;
+    });
+    tbody.innerHTML = "";
+    if (!entries.length) { tbody.innerHTML = '<tr><td colspan="8">No active or recent live exam sessions.</td></tr>'; return; }
+    entries.forEach((sess, i) => {
+        const isOnline = sess.status === "online" && (now - (sess.lastHeartbeat || 0)) < 25000;
+        const elapsed = (sess.elapsedSec || 0) + (isOnline ? Math.max(0, Math.floor((now - (sess.lastHeartbeat || now)) / 1000)) : 0);
+        const rem = Math.max(0, (sess.totalDurationSec || 2400) - elapsed);
+        const stBadge = sess.forceSubmitted ? '<span class="badge inactive">FORCE SUBMITTED</span>' : (isOnline ? '<span class="live-dot-on">● ONLINE</span>' : '<span class="live-dot-off">○ OFFLINE</span>');
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${i+1}</td><td><b>${sess.username}</b><br><span style="font-size:11px;">${sess.studentName||""}</span></td><td>G${sess.grade||""} ${sess.section||""} / ${sess.group||"ALL"}</td><td>${sess.subject||""} (${sess.title||""})</td><td>${stBadge}</td><td>${formatDurationSec(elapsed)}</td><td>${formatDurationSec(rem)}</td><td><button type="button" class="danger" onclick="forceSubmitLiveStudent('${sess.sessionKey}')">Force Submit</button><button type="button" class="secondary" onclick="removeLiveStudentSession('${sess.sessionKey}')">Remove</button></td>`;
+        tbody.appendChild(tr);
+    });
+}
+function forceSubmitLiveStudent(key) {
+    const map = getLiveSessionsMap(); if (!map[key]) return;
+    map[key].forceSubmitted = true; map[key].status = "offline"; map[key].forcedAt = Date.now();
+    saveLiveSessionsMap(map); renderLiveExamRoomBoard(); renderOnlineTakerPreview();
+}
+function removeLiveStudentSession(key) {
+    const map = getLiveSessionsMap(); delete map[key];
+    saveLiveSessionsMap(map); renderLiveExamRoomBoard(); renderOnlineTakerPreview();
+}
+function renderOnlineTakerPreview() {
+    const box = document.getElementById("onlineTakerPreviewBox"); if (!box) return;
+    const map = getLiveSessionsMap(); const now = Date.now();
+    const active = Object.values(map).filter(s => s && s.status === "online" && (now - (s.lastHeartbeat || 0)) < 25000 && (currentRole === "admin" || (currentTeacher && s.subject === currentTeacher.subject)));
+    if (!active.length) { box.innerHTML = '<div style="font-size:13px;color:#6b7280;">No students currently online in an exam room.</div>'; return; }
+    box.innerHTML = active.map(s => `<div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc;">
+        <div style="display:flex;align-items:center;gap:8px;">
+            <img id="live_prev_${s.username.replace(/[^a-zA-Z0-9]/g,"_")}" src="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid #16a34a;display:none;">
+            <div><b>${s.studentName || s.username}</b><div style="font-size:11px;color:#374151;">${s.username} • G${s.grade||""} ${s.section||""}</div></div>
+        </div>
+        <div style="font-size:12px;margin-top:6px;">Subject: <b>${s.subject}</b> (${s.title})<br>Group: ${s.group||"ALL"} • Time Used: ${formatDurationSec(s.elapsedSec||0)}</div>
+    </div>`).join("");
+    active.forEach(s => {
+        const stu = students.find(x => x.username === s.username);
+        if (stu && stu.photoId) loadPhotoFromDB(stu.photoId).then(d => { const img = document.getElementById("live_prev_" + s.username.replace(/[^a-zA-Z0-9]/g,"_")); if (img && d) { img.src = d; img.style.display = "block"; } });
+    });
+}
+
+/* Re-Entry Permissions */
 function getReentryRequests() { return JSON.parse(localStorage.getItem("wgss_reentry_requests") || "[]"); }
-function saveReentryRequests(a) { localStorage.setItem("wgss_reentry_requests", JSON.stringify(a)); scheduleGmailSync(); }
-function permKey(u, s) { return `${u}__${s}`; }
-function populateManualReentryDropdowns() {
-    const ms = document.getElementById("manualPermStudent"), msc = document.getElementById("manualPermSchedule"), es = document.getElementById("extraTimeStudent");
-    if (ms) { ms.innerHTML = ""; students.forEach(s => { const o = document.createElement("option"); o.value = s.username; o.textContent = `${s.username} - ${s.first} ${s.father}`; ms.appendChild(o); }); }
-    if (es) { es.innerHTML = '<option value="ALL">All Students</option>'; students.forEach(s => { const o = document.createElement("option"); o.value = s.username; o.textContent = `${s.username} - ${s.first} ${s.father}`; es.appendChild(o); }); }
-    if (msc) { msc.innerHTML = ""; examSchedules.forEach(sc => { const o = document.createElement("option"); o.value = sc.id; o.textContent = `${sc.title} (G${sc.grade})`; msc.appendChild(o); }); }
-}
-function grantManualReentry() { const u = document.getElementById("manualPermStudent").value, sid = document.getElementById("manualPermSchedule").value, scope = document.getElementById("manualPermScope").value; const p = getReentryPermissions(); p[permKey(u,sid)] = { allowed:true, scope, grantedAt:Date.now() }; saveReentryPermissions(p); renderReentryPanel(); }
-function grantAllPendingReentry() { const reqs = getReentryRequests(), p = getReentryPermissions(); reqs.forEach(r => { if (r.status==="pending") { r.status="approved"; p[permKey(r.username,r.scheduleId)]={allowed:true,scope:"once",grantedAt:Date.now()}; } }); saveReentryRequests(reqs); saveReentryPermissions(p); renderReentryPanel(); }
-function grantDirect(u, sid, reqId, scope) { const p = getReentryPermissions(); p[permKey(u,sid)]={allowed:true,scope,grantedAt:Date.now()}; saveReentryPermissions(p); if (reqId) { const reqs = getReentryRequests().map(r => r.id===reqId?Object.assign({},r,{status:"approved"}):r); saveReentryRequests(reqs); } renderReentryPanel(); }
-function revokePermission(u, sid) { const p = getReentryPermissions(); delete p[permKey(u,sid)]; saveReentryPermissions(p); renderReentryPanel(); }
+function saveReentryRequests(arr) { localStorage.setItem("wgss_reentry_requests", JSON.stringify(arr)); scheduleGmailSync(); }
+function getReentryPermissions() { return JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}"); }
+function saveReentryPermissions(obj) { localStorage.setItem("wgss_reentry_permissions", JSON.stringify(obj)); scheduleGmailSync(); }
 function renderReentryPanel() {
-    populateManualReentryDropdowns();
     const tbody = document.querySelector("#reentryTable tbody"); if (!tbody) return;
-    const reqs = getReentryRequests(), perms = getReentryPermissions(); tbody.innerHTML = "";
+    const reqs = getReentryRequests().filter(r => currentRole === "admin" || (currentTeacher && r.subject === currentTeacher.subject));
+    tbody.innerHTML = "";
+    if (!reqs.length) { tbody.innerHTML = '<tr><td colspan="8">No re-entry requests.</td></tr>'; return; }
     reqs.forEach((r, i) => {
-        const perm = perms[permKey(r.username, r.scheduleId)];
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${r.username}</td><td>-</td><td>${r.subject}</td><td>${r.reason||""}</td><td>${r.savedTime||0}s</td><td>${perm&&perm.allowed?'<span class="badge active">Approved</span>':'<span class="badge pending">Pending</span>'}</td><td><button type="button" class="success" onclick="grantDirect('${r.username}','${r.scheduleId}','${r.id}','once')">Allow</button><button type="button" class="danger" onclick="revokePermission('${r.username}','${r.scheduleId}')">Revoke</button></td>`;
+        const stBadge = r.status === "approved" ? '<span class="badge active">Approved</span>' : (r.status === "denied" ? '<span class="badge inactive">Denied</span>' : '<span class="badge pending">Pending</span>');
+        tr.innerHTML = `<td>${i+1}</td><td>${r.username}</td><td>G${r.grade||""} ${r.section||""}</td><td>${r.subject||""}</td><td>${r.reason||"Disconnected"}</td><td>${formatDurationSec(r.elapsedSec||0)}</td><td>${stBadge}</td><td><button type="button" class="success" onclick="decideReentry('${r.id}','approved','once')">Approve 1x</button><button type="button" onclick="decideReentry('${r.id}','approved','whole')">Approve Whole</button><button type="button" class="danger" onclick="decideReentry('${r.id}','denied','none')">Deny</button></td>`;
         tbody.appendChild(tr);
     });
 }
-
-/* Marks */
-function renderMarkSettings() { document.getElementById("tfMark").value = markSettings.tfMark; document.getElementById("mcMark").value = markSettings.mcMark; }
-function saveMarkSettings() { markSettings = { tfMark: parseFloat(document.getElementById("tfMark").value||"1")||1, mcMark: parseFloat(document.getElementById("mcMark").value||"1")||1 }; localStorage.setItem("wgss_mark_settings", JSON.stringify(markSettings)); scheduleGmailSync(); setStatus("markStatus", "Saved.", false); }
-
-/* Results, Active/Inactive Toggle (#4), Manual Mark & Semester 100 (#15), Delete */
-function populateManualMarkDropdowns() {
-    const sel = document.getElementById("manualMarkStudent"); if (!sel) return;
-    sel.innerHTML = "";
-    students.forEach(s => { const o = document.createElement("option"); o.value = s.username; o.textContent = `${s.username} - ${s.first} ${s.father}`; sel.appendChild(o); });
+function decideReentry(reqId, status, scope) {
+    const reqs = getReentryRequests(); const r = reqs.find(x => x.id === reqId); if (!r) return;
+    r.status = status; r.scope = scope; r.decidedAt = Date.now(); r.updatedAt = Date.now();
+    saveReentryRequests(reqs);
+    const perms = getReentryPermissions();
+    const key = `${r.username}__${r.scheduleId || r.subject}`;
+    if (status === "approved") perms[key] = { allowed: true, scope, grantedAt: Date.now() };
+    else delete perms[key];
+    saveReentryPermissions(perms); renderReentryPanel();
 }
-function saveManualTakenMark() {
-    const u = document.getElementById("manualMarkStudent").value, sub = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("manualMarkSubject").value;
-    const title = (document.getElementById("manualMarkTitle").value || "Manual Assessment").trim();
-    const score = parseFloat(document.getElementById("manualMarkScore").value || "0"), total = parseFloat(document.getElementById("manualMarkTotal").value || "20") || 20;
-    const stu = students.find(s => s.username === u); if (!stu || isNaN(score)) { setStatus("manualMarkStatus", "Invalid input.", true); return; }
-    const rec = { id: "MAN_" + Date.now(), scheduleId: "MANUAL", examTitle: title, username: stu.username, name: `${stu.first} ${stu.father}`, grade: stu.grade, section: stu.section||"", subject: sub, score, total, percent: Math.round((score/total)*100), showInExamPage: true, isManual: true, questions: [], answers: [] };
-    const res = JSON.parse(localStorage.getItem("wgss_results") || "[]"); res.push(rec);
-    localStorage.setItem("wgss_results", JSON.stringify(res));
-    scheduleGmailSync(); loadResults(); setStatus("manualMarkStatus", "Manual mark added.", false);
-}
-function toggleResultExamPageVisibility(id) {
-    const res = JSON.parse(localStorage.getItem("wgss_results") || "[]");
-    const r = res.find(x => x.id === id); if (!r) return;
-    r.showInExamPage = (r.showInExamPage === false) ? true : false;
-    r.updatedAt = Date.now();
-    localStorage.setItem("wgss_results", JSON.stringify(res));
-    scheduleGmailSync(); loadResults();
-}
-function getFilteredResults(ignoreStu) {
-    populateStudentResultAccessDropdowns();
-    const all = JSON.parse(localStorage.getItem("wgss_results") || "[]");
-    const g = document.getElementById("resFilterGrade")?.value || "ALL";
-    const sec = (document.getElementById("resFilterSection")?.value || "").trim().toUpperCase();
-    const sub = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : (document.getElementById("resFilterSubject")?.value || "ALL");
-    const stu = (!ignoreStu && document.getElementById("resFilterStudent")) ? document.getElementById("resFilterStudent").value : "ALL";
-    return all.filter(r => (g==="ALL"||String(r.grade)===g) && (!sec||String(r.section||"").toUpperCase()===sec) && (sub==="ALL"||r.subject===sub) && (stu==="ALL"||r.username===stu));
+function grantAllPendingReentry() { getReentryRequests().filter(r => r.status === "pending").forEach(r => decideReentry(r.id, "approved", "once")); }
+function grantManualReentry() {
+    const username = document.getElementById("manualPermStudent").value, scheduleId = document.getElementById("manualPermSchedule").value, scope = document.getElementById("manualPermScope").value;
+    if (!username || !scheduleId) return;
+    const perms = getReentryPermissions(); perms[`${username}__${scheduleId}`] = { allowed: true, scope, grantedAt: Date.now() };
+    saveReentryPermissions(perms); alert("Re-entry permission granted.");
 }
 
-function getStudentResultAccessMap() {
-    try { return JSON.parse(localStorage.getItem("wgss_student_result_access") || "{}"); } catch (_) { return {}; }
+/* Encrypted Package (.wgss) & GitHub Link */
+function initEncryptedPackageRecipient() { const el = document.getElementById("pkgRecipientEmail"); if (el && !el.value) el.value = localStorage.getItem("wgss_gmail_email") || "girum314314314@gmail.com"; }
+function xorEncryptText(plainText, secretKey) {
+    const bytes = new TextEncoder().encode(plainText), keyBytes = new TextEncoder().encode(secretKey), out = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ keyBytes[i % keyBytes.length];
+    let bin = ""; for (let i = 0; i < out.length; i++) bin += String.fromCharCode(out[i]);
+    return btoa(bin);
 }
-function saveStudentResultAccessMap(map) {
-    localStorage.setItem("wgss_student_result_access", JSON.stringify(map || {}));
-    scheduleGmailSync();
-}
-function isGlobalResultAccessEnabled() {
-    return localStorage.getItem("wgss_global_result_access") !== "false";
-}
-function populateStudentResultAccessDropdowns() {
-    const gSel = document.getElementById("globalResultAccessSelect");
-    if (gSel) gSel.value = String(isGlobalResultAccessEnabled());
-    const sel = document.getElementById("perStudentResultAccessSelect");
-    if (!sel) return;
-    const prev = sel.value;
-    const map = getStudentResultAccessMap();
-    sel.innerHTML = "";
-    students.forEach(s => {
-        const enabled = map[s.username] !== false;
-        const o = document.createElement("option");
-        o.value = s.username;
-        o.textContent = `${s.username} - ${s.first} ${s.father} [${enabled ? "Enabled" : "Disabled"}]`;
-        sel.appendChild(o);
-    });
-    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
-}
-function saveGlobalResultAccess() {
-    const gSel = document.getElementById("globalResultAccessSelect");
-    if (!gSel) return;
-    const enabled = gSel.value === "true";
-    localStorage.setItem("wgss_global_result_access", String(enabled));
-    scheduleGmailSync();
-    setStatus("studentResultAccessStatus", enabled ? "Global student results ENABLED." : "Global student results DISABLED.", !enabled);
-    loadResults();
-}
-function setPerStudentResultAccess(enabled) {
-    const u = document.getElementById("perStudentResultAccessSelect")?.value;
-    if (!u) return;
-    const map = getStudentResultAccessMap();
-    map[u] = Boolean(enabled);
-    saveStudentResultAccessMap(map);
-    populateStudentResultAccessDropdowns();
-    setStatus("studentResultAccessStatus", `${u}: result viewing ${enabled ? "ENABLED" : "DISABLED"}.`, !enabled);
-    loadResults();
-}
-function setAllStudentsResultAccess(enabled) {
-    const map = getStudentResultAccessMap();
-    students.forEach(s => { map[s.username] = Boolean(enabled); });
-    saveStudentResultAccessMap(map);
-    populateStudentResultAccessDropdowns();
-    setStatus("studentResultAccessStatus", `All students: result viewing ${enabled ? "ENABLED" : "DISABLED"}.`, !enabled);
-    loadResults();
-}
-
-function loadResults() {
-    const all = JSON.parse(localStorage.getItem("wgss_results") || "[]");
-    const sel = document.getElementById("resFilterStudent");
-    if (sel) {
-        const prev = sel.value || "ALL";
-        const map = new Map(); all.forEach(r => { if (r.username && !map.has(r.username)) map.set(r.username, `${r.name} (${r.username})`); });
-        sel.innerHTML = '<option value="ALL">All Students</option>';
-        map.forEach((lbl, u) => { const o = document.createElement("option"); o.value = u; o.textContent = lbl; sel.appendChild(o); });
-        if (map.has(prev)) sel.value = prev;
+async function exportAndEmailEncryptedPackage(openMail) {
+    const payload = await buildFullSystemPayload();
+    const pkg = { format: "WGSS_EXAM_PKG_V1", exportedAt: new Date().toISOString(), payload };
+    const cipher = xorEncryptText(JSON.stringify(pkg), WGSS_INTERNAL_SECRET);
+    const content = "WGSSPKG1:" + cipher;
+    const blob = new Blob([content], { type: "application/octet-stream" });
+    const filename = `WGSS_Exam_Package_${new Date().toISOString().slice(0,10)}.wgss`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setStatus("encryptedPkgStatus", `Downloaded ${filename}.`, false);
+    if (openMail) {
+        const to = encodeURIComponent(document.getElementById("pkgRecipientEmail").value.trim() || "");
+        const subj = encodeURIComponent("Encrypted WGSS Exam Package (.wgss)");
+        const body = encodeURIComponent(`Attached/hosted package: ${filename}\nGitHub Exam URL: ${document.getElementById("githubPagesBaseUrl").value.trim()}`);
+        window.open(`mailto:${to}?subject=${subj}&body=${body}`, "_blank");
     }
-    const results = getFilteredResults(false);
-    const tbody = document.querySelector("#resultsTable tbody"); if (!tbody) return; tbody.innerHTML = "";
-    results.forEach((r, i) => {
-        const vis = r.showInExamPage !== false;
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.examTitle||r.subject}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td>${vis?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="toggleResultExamPageVisibility('${r.id}')">${vis?"Set Inactive":"Set Active"}</button><button type="button" onclick="viewResult('${r.id}')">View</button><button type="button" class="danger" onclick="deleteResult('${r.id}')">Delete</button></td>`;
-        tbody.appendChild(tr);
-    });
-    renderSummary100(results);
-    renderAdminResultCharts(getFilteredResults(true), results);
-}
-function renderSummary100(results) {
-    const tbody = document.querySelector("#summary100Table tbody"); if (!tbody) return; tbody.innerHTML = "";
-    const map = new Map();
-    results.forEach(r => {
-        const k = `${r.username}__${r.subject}`;
-        if (!map.has(k)) map.set(k, { username: r.username, name: r.name, grade: r.grade, section: r.section, subject: r.subject, count: 0, raw: 0, total: 0 });
-        const it = map.get(k); it.count++; it.raw += Number(r.score||0); it.total += Number(r.total||0);
-    });
-    Array.from(map.values()).forEach((it, i) => {
-        const out100 = it.total > 0 ? ((it.raw / it.total) * 100).toFixed(1) : "0.0";
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${it.username}</td><td>${it.name}</td><td>${it.grade}</td><td>${it.section}</td><td>${it.subject}</td><td>${it.count}</td><td>${it.raw}</td><td>${it.total}</td><td><b>${out100} / 100</b></td><td><button type="button" class="telegram" onclick="openAnnounceModal('Semester Summary','${it.name}','${it.grade}','${it.section}','${it.subject}','${out100}/100')">Announce</button></td>`;
-        tbody.appendChild(tr);
-    });
-}
-function renderAdminResultCharts(whole, filtered) {
-    if (typeof Chart === "undefined") return;
-    const subMap = new Map();
-    whole.forEach(r => { if (!subMap.has(r.subject)) subMap.set(r.subject, { raw:0, max:0 }); const it = subMap.get(r.subject); it.raw += Number(r.score||0); it.max += Number(r.total||0); });
-    const labels1 = Array.from(subMap.keys()), data1 = labels1.map(s => { const it = subMap.get(s); return it.max ? Number((it.raw/it.max*100).toFixed(1)) : 0; });
-    const c1 = document.getElementById("adminWholeChart");
-    if (c1) { if (adminWholeChartInst) adminWholeChartInst.destroy(); adminWholeChartInst = new Chart(c1, { type:"bar", data:{ labels:labels1.length?labels1:["No Data"], datasets:[{ label:"Class Avg (%)", data:labels1.length?data1:[0], backgroundColor:"#1a3d8f" }] }, options:{ scales:{ y:{ beginAtZero:true, max:100 } } } }); }
-    const stuMap = new Map();
-    filtered.forEach(r => { if (!stuMap.has(r.username)) stuMap.set(r.username, { name:r.name, raw:0, max:0 }); const it = stuMap.get(r.username); it.raw += Number(r.score||0); it.max += Number(r.total||0); });
-    const labels2 = Array.from(stuMap.values()).map(x=>x.name), data2 = Array.from(stuMap.values()).map(x=>x.max?Number((x.raw/x.max*100).toFixed(1)):0);
-    const c2 = document.getElementById("adminStudentChart");
-    if (c2) { if (adminStudentChartInst) adminStudentChartInst.destroy(); adminStudentChartInst = new Chart(c2, { type:"bar", data:{ labels:labels2.length?labels2:["No Data"], datasets:[{ label:"Student Avg (%)", data:labels2.length?data2:[0], backgroundColor:"#16a34a" }] }, options:{ scales:{ y:{ beginAtZero:true, max:100 } } } }); }
-}
-function viewResult(id) { const r = JSON.parse(localStorage.getItem("wgss_results")||"[]").find(x=>x.id===id); if(!r)return; document.getElementById("resultBox").textContent = `${r.name} (${r.username}) - ${r.subject}: ${r.score}/${r.total} (${r.percent}%)`; }
-function deleteResult(id) { if (!confirm("Delete this result?")) return; localStorage.setItem("wgss_results", JSON.stringify(JSON.parse(localStorage.getItem("wgss_results")||"[]").filter(r=>r.id!==id))); scheduleGmailSync(); loadResults(); }
-function downloadAllResults() { const res = getFilteredResults(false); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([res.map(r=>`${r.username} ${r.name} ${r.subject}: ${r.score}/${r.total}`).join("\n")],{type:"text/plain"})); a.download="results.txt"; a.click(); }
-function exportResultsCSV() { const res = getFilteredResults(false); let csv = "Username,Name,Grade,Section,Subject,Score,Total,Percent\n"; res.forEach(r=>csv+=`${r.username},${r.name},${r.grade},${r.section},${r.subject},${r.score},${r.total},${r.percent}%\n`); const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="results.csv"; a.click(); }
-function exportResultsExcel() { const res = getFilteredResults(false); let h="<table><tr><th>User</th><th>Name</th><th>Grade</th><th>Sec</th><th>Subject</th><th>Score</th><th>Total</th><th>%</th></tr>"; res.forEach(r=>h+=`<tr><td>${r.username}</td><td>${r.name}</td><td>${r.grade}</td><td>${r.section}</td><td>${r.subject}</td><td>${r.score}</td><td>${r.total}</td><td>${r.percent}%</td></tr>`); h+="</table>"; const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([h],{type:"application/vnd.ms-excel"})); a.download="results.xls"; a.click(); }
-
-/* Announcements & System */
-function openAnnounceModal(type, title, grade, section, subject, extra) {
-    document.getElementById("announceText").value = `📢 WGSS ${type}: ${title} (${subject}) | G${grade} ${section} | ${extra}`;
-    document.getElementById("announceModal").classList.remove("hidden");
-}
-function closeAnnounceModal() { document.getElementById("announceModal").classList.add("hidden"); }
-function shareToTelegramWeb() { window.open(`https://t.me/share/url?text=${encodeURIComponent(document.getElementById("announceText").value)}`, "_blank"); }
-function copyAnnouncementText() { navigator.clipboard.writeText(document.getElementById("announceText").value); }
-function saveTelegramSettings() { localStorage.setItem("wgss_tg_bot_token", document.getElementById("tgBotToken").value.trim()); localStorage.setItem("wgss_tg_chat_id", document.getElementById("tgChatId").value.trim()); setStatus("tgSettingsStatus", "Saved.", false); }
-function loadTelegramSettings() { document.getElementById("tgBotToken").value = localStorage.getItem("wgss_tg_bot_token")||""; document.getElementById("tgChatId").value = localStorage.getItem("wgss_tg_chat_id")||""; }
-function sendToTelegramBot() {
-    const tok = localStorage.getItem("wgss_tg_bot_token")||"", cid = localStorage.getItem("wgss_tg_chat_id")||"";
-    if (!tok || !cid) { setStatus("announceStatus", "Set bot token & chat ID first.", true); return; }
-    fetch(`https://api.telegram.org/bot${tok}/sendMessage`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ chat_id:cid, text:document.getElementById("announceText").value }) })
-        .then(r=>r.json()).then(d=>setStatus("announceStatus", d.ok?"Sent!":"Failed", !d.ok));
-}
-function announceFilteredResultsToTelegram(mode) { const res = getFilteredResults(false); openAnnounceModal("Results", mode, "ALL", "ALL", "Summary", `${res.length} records`); }
-function changeAdminPassword() { const cur = document.getElementById("curAdminPw").value, nw = document.getElementById("newAdminPw").value, conf = document.getElementById("confirmAdminPw").value; if (cur !== getAdminPassword() || nw.length < 4 || nw !== conf) { setStatus("adminPwStatus", "Check password inputs.", true); return; } setAdminPassword(nw); setStatus("adminPwStatus", "Updated.", false); }
-function populatePwResetUsers() { const t = document.getElementById("pwResetType").value, sel = document.getElementById("pwResetUser"); sel.innerHTML=""; (t==="teacher"?teachers:students).forEach(u=>{const o=document.createElement("option");o.value=u.id;o.textContent=`${u.username} - ${u.name||u.first}`;sel.appendChild(o);}); }
-function applyQuickPasswordReset() { const t = document.getElementById("pwResetType").value, id = document.getElementById("pwResetUser").value, pw = document.getElementById("pwResetNewValue").value.trim(); if (!id||!pw) return; if (t==="teacher") { const x = teachers.find(u=>u.id===id); if(x) x.password=pw; saveTeachers(); renderTeachers(); } else { const x = students.find(u=>u.id===id); if(x) x.password=pw; saveStudents(); renderStudents(); } setStatus("quickPwStatus", "Updated.", false); }
-function exportSystemData() { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ students, teachers, subjects, questions, worksheets, groupExercises, markSettings, examSchedules, results: JSON.parse(localStorage.getItem("wgss_results")||"[]") }, null, 2)], { type:"application/json" })); a.download="wgss_backup.json"; a.click(); }
-function importSystemData(ev) { const f=ev.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=e=>{ const d=JSON.parse(e.target.result); if(d.students)localStorage.setItem("wgss_students",JSON.stringify(d.students)); if(d.teachers)localStorage.setItem("wgss_teachers",JSON.stringify(d.teachers)); if(d.subjects)localStorage.setItem("wgss_subjects",JSON.stringify(d.subjects)); if(d.questions)localStorage.setItem("wgss_questions",JSON.stringify(d.questions)); if(d.worksheets)localStorage.setItem("wgss_worksheets",JSON.stringify(d.worksheets)); if(d.groupExercises)localStorage.setItem("wgss_group_exercises",JSON.stringify(d.groupExercises)); if(d.examSchedules)localStorage.setItem("wgss_exam_schedules",JSON.stringify(d.examSchedules)); if(d.results)localStorage.setItem("wgss_results",JSON.stringify(d.results)); loadSubjects(); initSubjectDropdowns(); loadAll(); }; r.readAsText(f); }
-function resetAll() { if(!confirm("Reset ALL data?"))return; localStorage.clear(); deleteAllPhotosFromDB().then(()=>location.reload()); }
-
-/* Encrypted .wgss */
-async function deriveWgssAesKey(saltBytes) {
-    const enc = new TextEncoder();
-    const km = await crypto.subtle.importKey("raw", enc.encode(WGSS_INTERNAL_SECRET), { name:"PBKDF2" }, false, ["deriveKey"]);
-    return crypto.subtle.deriveKey({ name:"PBKDF2", salt:saltBytes, iterations:120000, hash:"SHA-256" }, km, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]);
-}
-async function encryptWgssPackageObject(obj) {
-    const enc = new TextEncoder(), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-    const key = await deriveWgssAesKey(salt), cipher = new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, enc.encode(JSON.stringify(obj))));
-    const out = new Uint8Array(28 + cipher.length); out.set(salt,0); out.set(iv,16); out.set(cipher,28);
-    let bin = ""; for (let i=0;i<out.length;i+=0x8000) bin += String.fromCharCode.apply(null, out.subarray(i,i+0x8000));
-    return "WGSS_SECURE_PKG_V1::" + btoa(bin);
-}
-function initEncryptedPackageRecipient() { const el = document.getElementById("pkgRecipientEmail"); if (el) el.value = (currentTeacher && currentTeacher.email) || localStorage.getItem("wgss_gmail_email") || "girum314314314@gmail.com"; }
-async function exportAndEmailEncryptedPackage(alsoEmail) {
-    const photos = await getAllPhotosFromDB();
-    const payload = { format:"WGSS_ENCRYPTED_EXAM_PACKAGE", exportedAt:Date.now(), syncUrl:getAdminSyncUrl(), students, teachers, subjects, questions, worksheets, groupExercises, markSettings, examSchedules, examMasterEnabled, reentryMode, photos };
-    const encText = await encryptWgssPackageObject(payload);
-    const fn = "wgss_exam_package.wgss";
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([encText],{type:"application/octet-stream"})); a.download = fn; a.click();
-    generateGithubShareLink();
-    if (!alsoEmail) { setStatus("encryptedPkgStatus", "Downloaded " + fn, false); return; }
-    const url = getAdminSyncUrl(), to = document.getElementById("pkgRecipientEmail").value.trim();
-    fetch(url, { method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({ action:"sendEmailAttachment", to, subject:"WGSS Package", body:"Encrypted package attached.", fileName:fn, fileContent:encText }) })
-        .then(()=>setStatus("encryptedPkgStatus","Downloaded & emailed.",false));
 }
 function generateGithubShareLink() {
-    const base = (document.getElementById("githubPagesBaseUrl").value || "https://girum314314314-blip.github.io/Exam-2019/exam.html").trim();
-    const u = new URL(base, window.location.href);
-    const pkg = (document.getElementById("githubPkgFileUrl").value || "").trim();
-    if (pkg) u.searchParams.set("pkg", pkg);
-    u.searchParams.set("sync", getAdminSyncUrl());
-    document.getElementById("generatedGithubLinkOutput").value = u.toString();
+    const base = (document.getElementById("githubPagesBaseUrl").value || "").trim(), pkgUrl = (document.getElementById("githubPkgFileUrl").value || "").trim();
+    const out = pkgUrl ? `${base}${base.includes("?")?"&":"?"}pkg=${encodeURIComponent(pkgUrl)}` : base;
+    document.getElementById("generatedGithubLinkOutput").value = out;
 }
-function copyGeneratedGithubLink() { navigator.clipboard.writeText(document.getElementById("generatedGithubLinkOutput").value); }
+function copyGeneratedGithubLink() { const el = document.getElementById("generatedGithubLinkOutput"); el.select(); document.execCommand("copy"); setStatus("encryptedPkgStatus", "Link copied.", false); }
+
+/* Marks, Results, Semester 100 & Charts */
+function loadMarkSettings() { markSettings = JSON.parse(localStorage.getItem("wgss_mark_settings") || '{"tfMark":1,"mcMark":1}'); document.getElementById("tfMark").value = markSettings.tfMark; document.getElementById("mcMark").value = markSettings.mcMark; }
+function saveMarkSettings() { markSettings = { tfMark: parseFloat(document.getElementById("tfMark").value) || 1, mcMark: parseFloat(document.getElementById("mcMark").value) || 1 }; localStorage.setItem("wgss_mark_settings", JSON.stringify(markSettings)); scheduleGmailSync(); setStatus("markStatus", "Saved.", false); }
+function populateManualMarkDropdowns() {
+    const ms = document.getElementById("manualMarkStudent"), rf = document.getElementById("resFilterStudent"), ra = document.getElementById("perStudentResultAccessSelect");
+    const opts = students.map(s => `<option value="${s.username}">${s.username} - ${s.first} ${s.father}</option>`).join("");
+    if (ms) ms.innerHTML = opts;
+    if (ra) ra.innerHTML = opts;
+    if (rf) rf.innerHTML = '<option value="ALL">All Students</option>' + opts;
+    const ga = document.getElementById("globalResultAccessSelect");
+    if (ga) ga.value = localStorage.getItem("wgss_global_result_access") === "false" ? "false" : "true";
+}
+function saveGlobalResultAccess() {
+    const enabled = document.getElementById("globalResultAccessSelect").value === "true";
+    localStorage.setItem("wgss_global_result_access", String(enabled));
+    scheduleGmailSync();
+    setStatus("studentResultAccessStatus", enabled ? "Students can see results." : "All student results hidden.", false);
+}
+function setPerStudentResultAccess(enabled) {
+    const u = document.getElementById("perStudentResultAccessSelect").value; if (!u) return;
+    const map = JSON.parse(localStorage.getItem("wgss_student_result_access") || "{}"); map[u] = enabled;
+    localStorage.setItem("wgss_student_result_access", JSON.stringify(map)); scheduleGmailSync();
+    setStatus("studentResultAccessStatus", `${u}: ${enabled ? "Enabled" : "Disabled"}.`, false);
+}
+function setAllStudentsResultAccess(enabled) {
+    const map = {}; students.forEach(s => map[s.username] = enabled);
+    localStorage.setItem("wgss_student_result_access", JSON.stringify(map)); scheduleGmailSync();
+    setStatus("studentResultAccessStatus", `All students ${enabled ? "enabled" : "disabled"}.`, false);
+}
+function saveManualTakenMark() {
+    const username = document.getElementById("manualMarkStudent").value, subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("manualMarkSubject").value;
+    const title = document.getElementById("manualMarkTitle").value.trim() || "Manual Assessment", score = parseFloat(document.getElementById("manualMarkScore").value), total = parseFloat(document.getElementById("manualMarkTotal").value) || 20;
+    if (!username || isNaN(score)) { setStatus("manualMarkStatus", "Student and score required.", true); return; }
+    const stu = students.find(s => s.username === username) || {}, res = JSON.parse(localStorage.getItem("wgss_results") || "[]");
+    res.push({ id: "R_MAN_" + Date.now(), sourceType: "manual", username, name: stu.first ? `${stu.first} ${stu.father} ${stu.grand||""}`.trim() : username, grade: stu.grade || "", section: stu.section || "", subject, testTitle: title, score, total, percentage: ((score / total) * 100).toFixed(1), activeOnExam: true, date: new Date().toLocaleString(), updatedAt: Date.now() });
+    localStorage.setItem("wgss_results", JSON.stringify(res)); scheduleGmailSync(); loadResults(); setStatus("manualMarkStatus", "Added.", false);
+}
+function getFilteredResults() {
+    const gf = document.getElementById("resFilterGrade")?.value || "ALL", sf = (document.getElementById("resFilterSection")?.value || "").trim().toUpperCase();
+    const subf = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : (document.getElementById("resFilterSubject")?.value || "ALL");
+    const stuf = document.getElementById("resFilterStudent")?.value || "ALL";
+    return JSON.parse(localStorage.getItem("wgss_results") || "[]").filter(r => {
+        if (gf !== "ALL" && String(r.grade) !== gf) return false;
+        if (sf && String(r.section || "").toUpperCase() !== sf) return false;
+        if (subf !== "ALL" && r.subject !== subf) return false;
+        if (stuf !== "ALL" && r.username !== stuf) return false;
+        return true;
+    });
+}
+function loadResults() {
+    const list = getFilteredResults(), tbody = document.querySelector("#resultsTable tbody"), box = document.getElementById("resultBox");
+    if (!tbody) return; tbody.innerHTML = "";
+    list.forEach((r, i) => {
+        const activeOnExam = r.activeOnExam !== false;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${i+1}</td><td>${r.username}</td><td>${r.name||""}</td><td>${r.grade||""}</td><td>${r.section||""}</td><td>${r.subject||""}</td><td>${r.testTitle||""}</td><td>${r.score}/${r.total}</td><td>${r.percentage||0}%</td><td>${activeOnExam?'<span class="badge active">Visible</span>':'<span class="badge inactive">Hidden</span>'}</td><td><button type="button" onclick="toggleResultExamVisibility('${r.id}')">${activeOnExam?'Hide':'Show'}</button><button type="button" class="danger" onclick="deleteResultRecord('${r.id}')">Delete</button></td>`;
+        tbody.appendChild(tr);
+    });
+    if (box) box.textContent = list.map((r, i) => `${i+1}. ${r.username} (${r.name||""}) | G${r.grade||""} ${r.section||""} | ${r.subject} - ${r.testTitle}: ${r.score}/${r.total} (${r.percentage}%)`).join("\n") || "No results.";
+    renderSemester100Summary(list); renderAdminResultCharts(list);
+}
+function toggleResultExamVisibility(id) { const res = JSON.parse(localStorage.getItem("wgss_results") || "[]"); const r = res.find(x => x.id === id); if (!r) return; r.activeOnExam = (r.activeOnExam === false) ? true : false; r.updatedAt = Date.now(); localStorage.setItem("wgss_results", JSON.stringify(res)); scheduleGmailSync(); loadResults(); }
+function deleteResultRecord(id) { if (!confirm("Delete this result?")) return; const res = JSON.parse(localStorage.getItem("wgss_results") || "[]").filter(x => x.id !== id); localStorage.setItem("wgss_results", JSON.stringify(res)); scheduleGmailSync(); loadResults(); }
+function computeSemester100Rows(list) {
+    const map = new Map();
+    list.forEach(r => {
+        const key = `${r.username}__${r.subject}`;
+        if (!map.has(key)) map.set(key, { username: r.username, name: r.name || r.username, grade: r.grade || "", section: r.section || "", subject: r.subject || "", count: 0, raw: 0, total: 0 });
+        const g = map.get(key); g.count += 1; g.raw += parseFloat(r.score) || 0; g.total += parseFloat(r.total) || 0;
+    });
+    return Array.from(map.values()).map(g => ({ ...g, mark100: g.total > 0 ? ((g.raw / g.total) * 100) : 0 }));
+}
+function renderSemester100Summary(list) {
+    const tbody = document.querySelector("#summary100Table tbody"); if (!tbody) return; tbody.innerHTML = "";
+    const rows = computeSemester100Rows(list);
+    rows.forEach((g, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${i+1}</td><td>${g.username}</td><td>${g.name}</td><td>${g.grade}</td><td>${g.section}</td><td>${g.subject}</td><td>${g.count}</td><td>${g.raw.toFixed(1)}</td><td>${g.total.toFixed(1)}</td><td><b>${g.mark100.toFixed(1)} / 100</b></td><td><button type="button" class="telegram" onclick="announceSingleStudent100('${g.username}','${g.subject}')">Telegram</button></td>`;
+        tbody.appendChild(tr);
+    });
+}
+function renderAdminResultCharts(list) {
+    if (!window.Chart) return;
+    const rows100 = computeSemester100Rows(list);
+    const ctx1 = document.getElementById("adminWholeChart"), ctx2 = document.getElementById("adminStudentChart");
+    if (adminWholeChartInst) adminWholeChartInst.destroy();
+    if (adminStudentChartInst) adminStudentChartInst.destroy();
+    const subjMap = {}; rows100.forEach(r => { if (!subjMap[r.subject]) subjMap[r.subject] = []; subjMap[r.subject].push(r.mark100); });
+    const sLabels = Object.keys(subjMap), sAvgs = sLabels.map(k => (subjMap[k].reduce((a,b)=>a+b,0)/subjMap[k].length).toFixed(1));
+    if (ctx1) adminWholeChartInst = new Chart(ctx1, { type: "bar", data: { labels: sLabels, datasets: [{ label: "Class Avg (Out of 100)", data: sAvgs, backgroundColor: "#1a3d8f" }] }, options: { responsive: true, scales: { y: { min: 0, max: 100 } } } });
+    const top = rows100.slice(0, 12);
+    if (ctx2) adminStudentChartInst = new Chart(ctx2, { type: "bar", data: { labels: top.map(r => r.username), datasets: [{ label: "Semester Score / 100", data: top.map(r => r.mark100.toFixed(1)), backgroundColor: "#16a34a" }] }, options: { responsive: true, scales: { y: { min: 0, max: 100 } } } });
+}
+function exportResultsCSV() {
+    const list = getFilteredResults(); let csv = "Username,Name,Grade,Section,Subject,Title,Score,Total,Percentage,Date\n";
+    list.forEach(r => { csv += [r.username,r.name,r.grade,r.section,r.subject,r.testTitle,r.score,r.total,r.percentage,r.date].map(v => `"${String(v||"").replace(/"/g,'""')}"`).join(",") + "\n"; });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" })); a.download = "results.csv"; a.click();
+}
+function exportResultsExcel() {
+    const rows100 = computeSemester100Rows(getFilteredResults());
+    let xml = '<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Semester100"><Table><Row><Cell><Data ss:Type="String">Username</Data></Cell><Cell><Data ss:Type="String">Name</Data></Cell><Cell><Data ss:Type="String">Grade</Data></Cell><Cell><Data ss:Type="String">Section</Data></Cell><Cell><Data ss:Type="String">Subject</Data></Cell><Cell><Data ss:Type="String">OutOf100</Data></Cell></Row>';
+    rows100.forEach(r => { xml += `<Row><Cell><Data ss:Type="String">${r.username}</Data></Cell><Cell><Data ss:Type="String">${r.name}</Data></Cell><Cell><Data ss:Type="String">${r.grade}</Data></Cell><Cell><Data ss:Type="String">${r.section}</Data></Cell><Cell><Data ss:Type="String">${r.subject}</Data></Cell><Cell><Data ss:Type="Number">${r.mark100.toFixed(1)}</Data></Cell></Row>`; });
+    xml += '</Table></Worksheet></Workbook>';
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([xml], { type:"application/vnd.ms-excel" })); a.download = "WGSS_Semester_100.xls"; a.click();
+}
+function downloadAllResults() { const txt = document.getElementById("resultBox").textContent || ""; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type:"text/plain" })); a.download = "results.txt"; a.click(); }
+
+/* Telegram */
+function loadTelegramSettings() { document.getElementById("tgBotToken").value = localStorage.getItem("wgss_tg_bot_token") || ""; document.getElementById("tgChatId").value = localStorage.getItem("wgss_tg_chat_id") || ""; }
+function saveTelegramSettings() { localStorage.setItem("wgss_tg_bot_token", document.getElementById("tgBotToken").value.trim()); localStorage.setItem("wgss_tg_chat_id", document.getElementById("tgChatId").value.trim()); setStatus("tgSettingsStatus", "Saved.", false); }
+function openAnnounceModal(text) { document.getElementById("announceText").value = text; document.getElementById("announceStatus").textContent = ""; document.getElementById("announceModal").classList.remove("hidden"); }
+function closeAnnounceModal() { document.getElementById("announceModal").classList.add("hidden"); }
+function announceFilteredResultsToTelegram(mode) {
+    const list = getFilteredResults(); if (!list.length) { alert("No results."); return; }
+    if (mode === "subject") {
+        const rows = computeSemester100Rows(list);
+        openAnnounceModal("WGSS Semester Summary (Out of 100):\n" + rows.map(r => `${r.name} (${r.username}) - ${r.subject}: ${r.mark100.toFixed(1)}/100`).join("\n"));
+    } else {
+        openAnnounceModal("WGSS Exam Results:\n" + list.map(r => `${r.name} (${r.username}) - ${r.subject} [${r.testTitle}]: ${r.score}/${r.total} (${r.percentage}%)`).join("\n"));
+    }
+}
+function announceSingleStudent100(username, subject) {
+    const row = computeSemester100Rows(getFilteredResults()).find(r => r.username === username && r.subject === subject); if (!row) return;
+    openAnnounceModal(`WGSS Semester Result:\nStudent: ${row.name} (${row.username})\nSubject: ${row.subject}\nScore: ${row.mark100.toFixed(1)} / 100`);
+}
+function shareToTelegramWeb() { window.open("https://t.me/share/url?url=" + encodeURIComponent("https://girum314314314-blip.github.io/Exam-2019/exam.html") + "&text=" + encodeURIComponent(document.getElementById("announceText").value), "_blank"); }
+function sendToTelegramBot() {
+    const token = localStorage.getItem("wgss_tg_bot_token") || "", chatId = localStorage.getItem("wgss_tg_chat_id") || "", text = document.getElementById("announceText").value.trim();
+    if (!token || !chatId) { setStatus("announceStatus", "Set Bot Token and Chat ID in System.", true); return; }
+    fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text }) }).then(r => r.json()).then(d => setStatus("announceStatus", d.ok ? "Sent!" : "Failed.", !d.ok)).catch(() => setStatus("announceStatus", "Network error.", true));
+}
+function copyAnnouncementText() { const el = document.getElementById("announceText"); el.select(); document.execCommand("copy"); setStatus("announceStatus", "Copied.", false); }
+
+/* System & Audit Log */
+function populatePwResetUsers() {
+    const type = document.getElementById("pwResetType").value, sel = document.getElementById("pwResetUser");
+    sel.innerHTML = (type === "teacher" ? teachers : students).map(u => `<option value="${u.username}">${u.username} - ${u.name || (u.first + " " + u.father)}</option>`).join("");
+}
+function applyQuickPasswordReset() {
+    const type = document.getElementById("pwResetType").value, uname = document.getElementById("pwResetUser").value, pw = document.getElementById("pwResetNewValue").value.trim();
+    if (!uname || !pw) return;
+    if (type === "teacher") { const t = teachers.find(x => x.username === uname); if (t) { t.password = pw; saveTeachers(); renderTeachers(); } }
+    else { const s = students.find(x => x.username === uname); if (s) { s.password = pw; saveStudents(); renderStudents(); } }
+    setStatus("quickPwStatus", "Updated.", false);
+}
+function changeAdminPassword() {
+    const cur = document.getElementById("curAdminPw").value, nw = document.getElementById("newAdminPw").value.trim(), cf = document.getElementById("confirmAdminPw").value.trim();
+    if (cur !== getAdminPassword()) { setStatus("adminPwStatus", "Wrong current password.", true); return; }
+    if (!nw || nw !== cf) { setStatus("adminPwStatus", "Passwords do not match.", true); return; }
+    setAdminPassword(nw); loadAdmins(); const adm = admins.find(a => a.username === "admin"); if (adm) adm.password = nw; saveAdmins(); renderAdmins();
+    setStatus("adminPwStatus", "Updated.", false);
+}
+async function exportSystemData() {
+    const data = await buildFullSystemPayload();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })); a.download = "wgss_backup.json"; a.click();
+}
+function importSystemData(ev) {
+    const f = ev.target.files[0]; if (!f) return; const r = new FileReader();
+    r.onload = async e => {
+        const d = JSON.parse(e.target.result);
+        if (d.adminPassword) setAdminPassword(d.adminPassword);
+        if (d.admins) localStorage.setItem("wgss_admins", JSON.stringify(d.admins));
+        if (d.students) localStorage.setItem("wgss_students", JSON.stringify(d.students));
+        if (d.teachers) localStorage.setItem("wgss_teachers", JSON.stringify(d.teachers));
+        if (d.subjects) localStorage.setItem("wgss_subjects", JSON.stringify(d.subjects));
+        if (d.questions) localStorage.setItem("wgss_questions", JSON.stringify(d.questions));
+        if (d.worksheets) localStorage.setItem("wgss_worksheets", JSON.stringify(d.worksheets));
+        if (d.groupExercises) localStorage.setItem("wgss_group_exercises", JSON.stringify(d.groupExercises));
+        if (d.groupSubmissions) localStorage.setItem("wgss_group_submissions", JSON.stringify(d.groupSubmissions));
+        if (d.worksheetSubmissions) localStorage.setItem("wgss_worksheet_submissions", JSON.stringify(d.worksheetSubmissions));
+        if (d.markSettings) localStorage.setItem("wgss_mark_settings", JSON.stringify(d.markSettings));
+        if (d.examSchedules) localStorage.setItem("wgss_exam_schedules", JSON.stringify(d.examSchedules));
+        if (d.results) localStorage.setItem("wgss_results", JSON.stringify(d.results));
+        if (d.photos) await restoreAllPhotosToDB(d.photos);
+        loadAll(); scheduleGmailSync(); alert("Imported.");
+    };
+    r.readAsText(f);
+}
+async function resetAll() { if (!confirm("Reset ALL local data?")) return; localStorage.clear(); await deleteAllPhotosFromDB(); location.reload(); }
+function renderAuditLogTable() {
+    const tbody = document.querySelector("#auditLogTable tbody"); if (!tbody) return;
+    const logs = JSON.parse(localStorage.getItem("wgss_audit_log") || "[]");
+    const q = JSON.parse(localStorage.getItem("wgss_sync_queue") || "[]");
+    document.querySelectorAll("#adminSyncQueueBadge").forEach(b => { b.textContent = `Queue: ${q.length}`; b.className = q.length ? "sync-queue-pill" : "sync-queue-pill ok"; });
+    tbody.innerHTML = logs.length ? logs.slice().reverse().slice(0, 200).map((l, i) => `<tr><td>${i+1}</td><td>${new Date(l.ts||Date.now()).toLocaleString()}</td><td>${l.page||"-"}</td><td>${l.actor||"-"}</td><td>${l.action||"-"}</td><td>${l.details||""}</td></tr>`).join("") : '<tr><td colspan="6">No audit entries recorded yet.</td></tr>';
+}
+function clearAuditLogTable() { if (!confirm("Clear audit log?")) return; localStorage.setItem("wgss_audit_log", "[]"); renderAuditLogTable(); }
 
 function loadAll() {
     students = JSON.parse(localStorage.getItem("wgss_students") || "[]");
     teachers = JSON.parse(localStorage.getItem("wgss_teachers") || "[]");
     questions = JSON.parse(localStorage.getItem("wgss_questions") || "[]");
-    markSettings = JSON.parse(localStorage.getItem("wgss_mark_settings") || '{"tfMark":1,"mcMark":1}');
-    loadExamSchedules(); loadWorksheets(); loadGroupExercises();
-    renderStudents(); renderTeachers(); renderQuestions(); renderWorksheets(); renderWorksheetSubmissions();
-    renderGroupExercises(); renderGroupSubmissions(); renderMarkSettings(); renderExamSchedules(); renderSubjects();
-    renderReentryPanel(); renderLiveExamRoomBoard(); renderOnlineTakerPreview(); populateManualMarkDropdowns();
-    updateWsParserStatus();
+    worksheets = JSON.parse(localStorage.getItem("wgss_worksheets") || "[]");
+    groupExercises = JSON.parse(localStorage.getItem("wgss_group_exercises") || "[]");
+    loadAdmins(); loadExamSchedules(); loadMarkSettings();
+    renderStudents(); renderTeachers(); renderSubjects(); renderQuestions(); renderWorksheets(); renderWorksheetSubmissions();
+    renderGroupExercises(); renderGroupSubmissions(); renderExamSchedules(); renderReentryPanel(); renderLiveExamRoomBoard(); renderOnlineTakerPreview(); renderAuditLogTable();
 }
+updateWsParserBadge();
 </script>
 
-<!-- WGSS Additive Future Extension Module (Non-Destructive) -->
-<script id="wgss-future-extension-admin">
-(function() {
-  if (window.__wgssFutureExtensionAdminLoaded) return;
-  window.__wgssFutureExtensionAdminLoaded = true;
-
-  const STORAGE_KEY = "wgss_future_extensions_v1";
-
-  function readExtensions() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      return {
-        modules: Array.isArray(raw.modules) ? raw.modules : [],
-        hooks: Array.isArray(raw.hooks) ? raw.hooks : [],
-        updatedAt: raw.updatedAt || null
-      };
-    } catch (_) {
-      return { modules: [], hooks: [], updatedAt: null };
+<script id="wgss-admin-bg-script-v7">
+(function(){
+  function applyAdminBg(){
+    var layer = document.querySelector('.school-bg-layer');
+    if (!layer) return;
+    var isLogin = document.body.classList.contains('login-bg') ||
+      (document.getElementById('adminLoginSection') && !document.getElementById('adminLoginSection').classList.contains('hidden'));
+    if (isLogin) {
+      document.body.classList.add('login-bg');
+      layer.style.opacity = '1';
+      layer.style.backgroundImage = "linear-gradient(rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.35)), url('Wolkite School_ A Brighter Future.webp')";
     }
   }
-
-  function writeExtensions(data) {
-    const payload = {
-      modules: Array.isArray(data.modules) ? data.modules : [],
-      hooks: Array.isArray(data.hooks) ? data.hooks : [],
-      updatedAt: new Date().toISOString()
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    return payload;
-  }
-
-  window.WGSSFutureExtensions = {
-    version: "1.0.0-additive",
-    page: "admin",
-    list: function() { return readExtensions(); },
-    addModule: function(ext) {
-      if (!ext || !ext.id) throw new Error("Extension module requires an id.");
-      const cur = readExtensions();
-      if (cur.modules.some(m => m.id === ext.id)) {
-        throw new Error("Extension module already exists: " + ext.id);
-      }
-      cur.modules.push({
-        id: String(ext.id),
-        title: String(ext.title || ext.id),
-        description: String(ext.description || ""),
-        payload: ext.payload || {},
-        addedAt: new Date().toISOString()
-      });
-      return writeExtensions(cur);
-    },
-    registerHook: function(name, fn) {
-      if (typeof fn !== "function") return;
-      const cur = readExtensions();
-      cur.hooks.push({ name: String(name || "hook"), addedAt: new Date().toISOString() });
-      writeExtensions(cur);
-      window.__wgssExtensionCallbacks = window.__wgssExtensionCallbacks || {};
-      window.__wgssExtensionCallbacks[name] = window.__wgssExtensionCallbacks[name] || [];
-      window.__wgssExtensionCallbacks[name].push(fn);
-    },
-    exportJSON: function() { return JSON.stringify(readExtensions(), null, 2); },
-    importAdditiveJSON: function(jsonText) {
-      const incoming = JSON.parse(jsonText);
-      const cur = readExtensions();
-      const existingIds = new Set(cur.modules.map(m => m.id));
-      for (const m of (incoming.modules || [])) {
-        if (m && m.id && !existingIds.has(m.id)) {
-          cur.modules.push(m);
-          existingIds.add(m.id);
-        }
-      }
-      return writeExtensions(cur);
-    }
-  };
-})();
-</script>
-
-<script id="wgss-addons-admin">
-(function() {
-  const AUDIT_KEY = "wgss_audit_log_v1";
-  const QUEUE_KEY = "wgss_offline_sync_queue_v1";
-  function readJSON(k, fb) { try { return JSON.parse(localStorage.getItem(k) || JSON.stringify(fb)); } catch (_) { return fb; } }
-  function appendAudit(actor, action, details) {
-    const logs = readJSON(AUDIT_KEY, []);
-    logs.unshift({ id: "AUD_" + Date.now() + "_" + Math.random().toString(36).slice(2,5), page: "admin", actor: actor || "admin", action: String(action||""), details: String(details||""), at: new Date().toLocaleString() });
-    localStorage.setItem(AUDIT_KEY, JSON.stringify(logs.slice(0, 500)));
-  }
-  function updateQueueBadge() {
-    const q = readJSON(QUEUE_KEY, []);
-    document.querySelectorAll("#adminSyncQueueBadge").forEach(el => {
-      el.textContent = "Queue: " + q.length;
-      el.classList.toggle("ok", q.length === 0);
-    });
-  }
-  window.renderAuditLogTable = function() {
-    const tbody = document.querySelector("#auditLogTable tbody"); if (!tbody) return;
-    const logs = readJSON(AUDIT_KEY, []);
-    tbody.innerHTML = logs.length ? logs.map((l, i) => `<tr><td>${i+1}</td><td>${l.at||""}</td><td>${l.page||""}</td><td>${l.actor||""}</td><td><b>${l.action||""}</b></td><td>${l.details||""}</td></tr>`).join("") : '<tr><td colspan="6">No audit events recorded yet.</td></tr>';
-    updateQueueBadge();
-  };
-  window.clearAuditLogTable = function() {
-    if (!confirm("Clear audit log?")) return;
-    localStorage.removeItem(AUDIT_KEY);
-    renderAuditLogTable();
-  };
-  const origForce = window.forceSubmitStudentExam;
-  if (typeof origForce === "function") {
-    window.forceSubmitStudentExam = function(key) { appendAudit((currentTeacher&&currentTeacher.username)||"admin", "FORCE_SUBMIT", key); return origForce.apply(this, arguments); };
-  }
-  const origManual = window.saveManualTakenMark;
-  if (typeof origManual === "function") {
-    window.saveManualTakenMark = function() { appendAudit((currentTeacher&&currentTeacher.username)||"admin", "MANUAL_MARK", document.getElementById("manualMarkStudent")?.value || ""); return origManual.apply(this, arguments); };
-  }
-  const origDelRes = window.deleteResult;
-  if (typeof origDelRes === "function") {
-    window.deleteResult = function(id) { appendAudit((currentTeacher&&currentTeacher.username)||"admin", "DELETE_RESULT", id); return origDelRes.apply(this, arguments); };
-  }
-  setInterval(updateQueueBadge, 3000);
-})();
-</script>
-
-
-<script id="wgss-2026-ui-polish">
-(function() {
-  const THEME_KEY = "wgss_ui_theme_2026";
-  function applyTheme(mode) {
-    const isDark = mode === "dark";
-    document.body.classList.toggle("wgss-dark", isDark);
-    document.querySelectorAll(".wgss-theme-toggle").forEach(btn => {
-      btn.textContent = isDark ? "☀ Light Mode" : "🌙 Cyber Mode";
-    });
-  }
-  function injectToggle() {
-    const header = document.querySelector("header");
-    if (!header || header.querySelector(".wgss-theme-toggle")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "wgss-theme-toggle";
-    btn.title = "Toggle 2026 Light / Cyber Dark Theme";
-    btn.onclick = () => {
-      const next = document.body.classList.contains("wgss-dark") ? "light" : "dark";
-      localStorage.setItem(THEME_KEY, next);
-      applyTheme(next);
-    };
-    const rightBox = header.lastElementChild;
-    if (rightBox && rightBox !== header.firstElementChild) {
-      rightBox.prepend(btn);
-    } else {
-      header.appendChild(btn);
-    }
-    applyTheme(localStorage.getItem(THEME_KEY) || "light");
-  }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", injectToggle);
-  } else {
-    injectToggle();
-  }
-})();
-</script>
-
-
-<script id="wgss-future-upgrade-v6-js">
-(function() {
-  if (window.__wgssFutureUpgradeV6) return;
-  window.__wgssFutureUpgradeV6 = true;
-  const IS_ADMIN = true;
-  const QUEUE_KEY = "wgss_offline_sync_queue_v1";
-  const AUDIT_KEY = "wgss_audit_log_v1";
-  function readJSON(k, fb) { try { return JSON.parse(localStorage.getItem(k) || JSON.stringify(fb)); } catch (_) { return fb; } }
-  function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
-  function ensureBadge() {
-    const header = document.querySelector("header");
-    if (!header || document.getElementById("wgssV6StatusPill")) return;
-    const pill = document.createElement("span");
-    pill.id = "wgssV6StatusPill";
-    pill.className = "wgss-v6-pill";
-    const right = header.lastElementChild;
-    if (right && right !== header.firstElementChild) right.prepend(pill);
-    else header.appendChild(pill);
-  }
-  function refreshStatus() {
-    ensureBadge();
-    const pill = document.getElementById("wgssV6StatusPill");
-    const qLen = readJSON(QUEUE_KEY, []).length;
-    if (pill) {
-      pill.textContent = navigator.onLine ? (qLen ? `Online • Queue ${qLen}` : "Online • Synced") : `Offline • Queue ${qLen}`;
-    }
-  }
-  function appendAudit(action, details) {
-    const logs = readJSON(AUDIT_KEY, []);
-    logs.unshift({
-      id: "AUD_" + Date.now() + "_" + Math.random().toString(36).slice(2,6),
-      page: IS_ADMIN ? "admin" : "exam",
-      actor: (window.currentStudent && currentStudent.username) || (window.currentTeacher && currentTeacher.username) || (window.currentAdmin && currentAdmin.username) || "system",
-      action,
-      details: String(details || ""),
-      at: new Date().toLocaleString()
-    });
-    writeJSON(AUDIT_KEY, logs.slice(0, 500));
-  }
-  window.WGSSFutureUpgrade = {
-    version: "6.0.0-additive",
-    queueAction: function(type, payload) {
-      const q = readJSON(QUEUE_KEY, []);
-      q.push({ id: "Q_" + Date.now(), type, payload, at: Date.now() });
-      writeJSON(QUEUE_KEY, q);
-      refreshStatus();
-    },
-    flushQueue: function() {
-      const q = readJSON(QUEUE_KEY, []);
-      if (!q.length || !navigator.onLine) return;
-      if (IS_ADMIN && typeof window.pushToGmailStorage === "function") {
-        try { window.pushToGmailStorage(false); } catch (_) {}
-      } else if (!IS_ADMIN && typeof window.pushStudentUpdateToCloud === "function") {
-        try { window.pushStudentUpdateToCloud(); } catch (_) {}
-      }
-    },
-    audit: appendAudit
-  };
-  document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement && window.examActiveLock) {
-      appendAudit("FULLSCREEN_EXIT", "Exited full-screen during active exam");
-    }
-  });
-  window.addEventListener("online", () => { appendAudit("NET_ONLINE", "Connection restored"); window.WGSSFutureUpgrade.flushQueue(); refreshStatus(); });
-  window.addEventListener("offline", () => { appendAudit("NET_OFFLINE", "Connection lost"); refreshStatus(); });
-  setInterval(refreshStatus, 3000);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", refreshStatus);
-  else refreshStatus();
-})();
-</script>
-
-
-<!-- WGSS Admin v2 Additive Features: Detailed Answers/Solutions Viewer & Student ID Card Generator -->
-<style id="wgss-admin-v2-styles">
-  .wgss-v2-modal-backdrop {
-    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
-    z-index: 9999; display: flex; align-items: center; justify-content: center;
-    padding: 16px; backdrop-filter: blur(4px);
-  }
-  .wgss-v2-modal {
-    background: #fff; color: #0f172a; border-radius: 14px; width: 100%; max-width: 920px;
-    max-height: 90vh; overflow-y: auto; padding: 20px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.45);
-  }
-  .wgss-v2-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  .wgss-v2-tab-btn {
-    padding: 7px 14px; border-radius: 8px; border: 1px solid #cbd5e1;
-    background: #f1f5f9; color: #1e293b; cursor: pointer; font-weight: 600; font-size: 13px;
-  }
-  .wgss-v2-tab-btn.active { background: #1a3d8f; color: #fff; border-color: #1a3d8f; }
-  .wgss-v2-card {
-    border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 10px; background: #f8fafc;
-  }
-  .wgss-id-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 14px;
-  }
-  .wgss-id-card {
-    border: 2px solid #1a3d8f; border-radius: 12px; overflow: hidden; background: #fff;
-    box-shadow: 0 6px 16px rgba(15,23,42,0.12); page-break-inside: avoid;
-  }
-  .wgss-id-header {
-    background: linear-gradient(135deg, #0f172a, #1a3d8f); color: #fff; padding: 10px 12px;
-    text-align: center; font-weight: 800; font-size: 14px; letter-spacing: 0.02em;
-  }
-  .wgss-id-body { display: flex; gap: 12px; padding: 12px; align-items: center; }
-  .wgss-id-photo {
-    width: 78px; height: 92px; object-fit: cover; border-radius: 8px;
-    border: 2px solid #cbd5e1; background: #f1f5f9; flex-shrink: 0;
-  }
-  .wgss-id-meta { font-size: 12px; line-height: 1.5; color: #1e293b; }
-  .wgss-id-barcode-wrap {
-    border-top: 1px dashed #cbd5e1; padding: 8px 12px 10px; text-align: center; background: #f8fafc;
-  }
-  @media print {
-    body.wgss-printing-ids > *:not(#wgssIdPrintArea) { display: none !important; }
-    #wgssIdPrintArea { display: block !important; position: static !important; }
-    .wgss-id-no-print { display: none !important; }
-  }
-</style>
-
-<script id="wgss-admin-v2-js">
-(function() {
-  if (window.__wgssAdminV2Loaded) return;
-  window.__wgssAdminV2Loaded = true;
-
-  function readLS(key, fb) {
-    try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fb)); } catch (_) { return fb; }
-  }
-
-  function esc(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  // Deterministic Code-39-like visual SVG barcode for any student username/ID
-  function makeBarcodeSVG(text) {
-    const clean = String(text || "UNKNOWN").toUpperCase();
-    let x = 4;
-    const bars = [];
-    for (let i = 0; i < clean.length; i++) {
-      const code = clean.charCodeAt(i);
-      for (let b = 0; b < 6; b++) {
-        const w = ((code >> b) & 1) ? 2.6 : 1.3;
-        if (b % 2 === 0) {
-          bars.push(`<rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="32" fill="#0f172a"/>`);
-        }
-        x += w + 1.1;
-      }
-      x += 1.6;
-    }
-    const width = Math.max(160, Math.ceil(x + 4));
-    return `<svg viewBox="0 0 ${width} 36" width="100%" height="36" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">${bars.join("")}</svg>`;
-  }
-
-  function loadPhotoFromIDB(photoId) {
-    return new Promise(resolve => {
-      if (!photoId) return resolve("");
-      try {
-        const req = indexedDB.open("wgss_exam_db", 1);
-        req.onsuccess = e => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains("student_photos")) return resolve("");
-          const q = db.transaction("student_photos", "readonly").objectStore("student_photos").get(photoId);
-          q.onsuccess = () => resolve(q.result ? q.result.data : "");
-          q.onerror = () => resolve("");
-        };
-        req.onerror = () => resolve("");
-      } catch (_) { resolve(""); }
-    });
-  }
-
-  // ===== FEATURE 2: Detailed Answers & Solutions Viewer =====
-  window.openWgssDetailedReviewModal = function() {
-    const existing = document.getElementById("wgssV2ReviewModal");
-    if (existing) existing.remove();
-
-    const modal = document.createElement("div");
-    modal.id = "wgssV2ReviewModal";
-    modal.className = "wgss-v2-modal-backdrop";
-    modal.innerHTML = `
-      <div class="wgss-v2-modal">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <h3 style="margin:0;color:#1a3d8f;">Detailed Student Answers &amp; Solutions</h3>
-          <button type="button" class="danger" onclick="document.getElementById('wgssV2ReviewModal').remove()">Close</button>
-        </div>
-        <div class="wgss-v2-tabs">
-          <button type="button" class="wgss-v2-tab-btn active" data-tab="exams">Exams</button>
-          <button type="button" class="wgss-v2-tab-btn" data-tab="worksheets">Worksheets</button>
-          <button type="button" class="wgss-v2-tab-btn" data-tab="groups">Group Assignments</button>
-        </div>
-        <input type="text" id="wgssV2ReviewSearch" placeholder="Search by student username, name, or subject..." style="width:100%;margin-bottom:12px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;">
-        <div id="wgssV2ReviewBody"></div>
-      </div>
-    `;
-    document.body.appendChild(modal);
-
-    let activeTab = "exams";
-    const body = modal.querySelector("#wgssV2ReviewBody");
-    const search = modal.querySelector("#wgssV2ReviewSearch");
-
-    function render() {
-      const q = (search.value || "").trim().toLowerCase();
-      if (activeTab === "exams") {
-        const rows = readLS("wgss_results", []).filter(r =>
-          !q || `${r.name||""} ${r.username||""} ${r.subject||""} ${r.examTitle||""}`.toLowerCase().includes(q)
-        );
-        if (!rows.length) { body.innerHTML = "<p>No exam submissions found.</p>"; return; }
-        body.innerHTML = rows.map(r => {
-          const qs = Array.isArray(r.questions) ? r.questions : [];
-          const ans = Array.isArray(r.answers) ? r.answers : [];
-          const detail = qs.map((item, i) => {
-            const stuA = ans[i] || "(Blank)";
-            const ok = String(stuA).toUpperCase() === String(item.correct || "").toUpperCase();
-            return `<div style="padding:6px 8px;margin-top:6px;border-left:3px solid ${ok ? '#16a34a' : '#dc2626'};background:#fff;border-radius:4px;font-size:12px;">
-              <b>Q${i+1}.</b> ${esc(item.question || "")}<br>
-              <span>Student Answer: <b>${esc(stuA)}</b> | Correct: <b>${esc(item.correct || "-")}</b></span>
-              ${item.solution ? `<br><span>Solution: ${esc(item.solution)}</span>` : ""}
-            </div>`;
-          }).join("");
-          return `<div class="wgss-v2-card">
-            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-              <b>${esc(r.name || r.username)} (${esc(r.username)})</b>
-              <span><b>${esc(r.subject || "")}</b> — ${r.score ?? 0}/${r.total ?? 0} (${r.percent ?? 0}%)</span>
-            </div>
-            ${detail || '<div style="font-size:12px;color:#64748b;margin-top:4px;">No per-question snapshot stored for this record.</div>'}
-          </div>`;
-        }).join("");
-      } else if (activeTab === "worksheets") {
-        const rows = readLS("wgss_worksheet_submissions", []).filter(w =>
-          !q || `${w.name||""} ${w.username||""} ${w.subject||""} ${w.worksheetTitle||""}`.toLowerCase().includes(q)
-        );
-        if (!rows.length) { body.innerHTML = "<p>No worksheet submissions found.</p>"; return; }
-        body.innerHTML = rows.map(w => {
-          const items = Array.isArray(w.items) ? w.items : [];
-          const detail = items.map((it, i) => `<div style="padding:6px 8px;margin-top:6px;border-left:3px solid ${it.isCorrect ? '#16a34a' : '#dc2626'};background:#fff;border-radius:4px;font-size:12px;">
-            <b>Q${i+1}.</b> ${esc(it.question || "")}<br>
-            <span>Student Answer: <b>${esc(it.studentAnswer || "(Blank)")}</b> | Correct: <b>${esc(it.correct || "-")}</b> | Mark: ${it.assignedMark ?? 0}/${it.maxMark ?? 1}</span>
-            ${it.solution ? `<br><span>Solution: ${esc(it.solution)}</span>` : ""}
-          </div>`).join("");
-          return `<div class="wgss-v2-card">
-            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-              <b>${esc(w.name || w.username)} (${esc(w.username)})</b>
-              <span><b>${esc(w.worksheetTitle || w.subject || "")}</b> — ${w.score ?? 0}/${w.total ?? 0}</span>
-            </div>
-            ${detail}
-          </div>`;
-        }).join("");
-      } else {
-        const rows = readLS("wgss_group_submissions", []).filter(g =>
-          !q || `${g.leaderUsername||""} ${g.exerciseTitle||""} ${g.subject||""}`.toLowerCase().includes(q)
-        );
-        if (!rows.length) { body.innerHTML = "<p>No group assignment submissions found.</p>"; return; }
-        body.innerHTML = rows.map(g => {
-          const answers = Array.isArray(g.answers) ? g.answers : [];
-          const detail = answers.map((a, i) => `<div style="padding:6px 8px;margin-top:6px;border-left:3px solid #2563eb;background:#fff;border-radius:4px;font-size:12px;">
-            <b>Q${i+1}.</b> ${esc(a.question || "")}<br>
-            <span>Answer: <b>${esc(a.answer || "(Blank)")}</b></span>
-          </div>`).join("");
-          const members = [].concat(g.arrangedMembers || [], g.studentAddedMembers || []).join(", ");
-          return `<div class="wgss-v2-card">
-            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-              <b>${esc(g.exerciseTitle || "Group Exercise")} — Leader: ${esc(g.leaderUsername || "")}</b>
-              <span><b>${esc(g.subject || "")}</b> | Mark: ${g.assignedMark ?? "Pending"}/${g.maxMark ?? 10}</span>
-            </div>
-            ${members ? `<div style="font-size:12px;color:#334155;margin-top:4px;">Members: ${esc(members)}</div>` : ""}
-            ${detail}
-          </div>`;
-        }).join("");
-      }
-    }
-
-    modal.querySelectorAll(".wgss-v2-tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        modal.querySelectorAll(".wgss-v2-tab-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeTab = btn.dataset.tab;
-        render();
-      });
-    });
-    search.addEventListener("input", render);
-    render();
-  };
-
-  // ===== FEATURE 3: Student ID Card Generator =====
-  window.openWgssStudentIdGenerator = function() {
-    const existing = document.getElementById("wgssV2IdModal");
-    if (existing) existing.remove();
-
-    const modal = document.createElement("div");
-    modal.id = "wgssV2IdModal";
-    modal.className = "wgss-v2-modal-backdrop";
-    modal.innerHTML = `
-      <div class="wgss-v2-modal" style="max-width:1040px;">
-        <div class="wgss-id-no-print" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <h3 style="margin:0;color:#1a3d8f;">Student Identification Card Generator</h3>
-          <div>
-            <button type="button" class="success" onclick="window.print()">Print ID Cards</button>
-            <button type="button" class="danger" onclick="document.getElementById('wgssV2IdModal').remove()">Close</button>
-          </div>
-        </div>
-        <div class="wgss-id-no-print" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;">
-          <input type="text" id="wgssIdSchoolName" value="Wolkite General Secondary School" placeholder="School Name">
-          <input type="text" id="wgssIdExtraInfo" value="Academic Year: 2019 E.C." placeholder="Additional Info">
-          <input type="text" id="wgssIdFilter" placeholder="Filter by Grade, Section, or Username">
-        </div>
-        <div id="wgssV2IdGrid" class="wgss-id-grid"></div>
-      </div>
-    `;
-    document.body.appendChild(modal);
-
-    const grid = modal.querySelector("#wgssV2IdGrid");
-    const schoolEl = modal.querySelector("#wgssIdSchoolName");
-    const extraEl = modal.querySelector("#wgssIdExtraInfo");
-    const filterEl = modal.querySelector("#wgssIdFilter");
-
-    function renderIds() {
-      const f = (filterEl.value || "").trim().toLowerCase();
-      const schoolName = schoolEl.value.trim() || "Wolkite General Secondary School";
-      const extraInfo = extraEl.value.trim();
-      const students = readLS("wgss_students", []).filter(s =>
-        !f || `${s.first||""} ${s.father||""} ${s.username||""} ${s.grade||""} ${s.section||""}`.toLowerCase().includes(f)
-      );
-      if (!students.length) { grid.innerHTML = "<p>No students found.</p>"; return; }
-      grid.innerHTML = students.map((s, idx) => `
-        <div class="wgss-id-card">
-          <div class="wgss-id-header">${esc(schoolName)}</div>
-          <div class="wgss-id-body">
-            <img id="wgss_id_img_${idx}" class="wgss-id-photo" src="" alt="Photo">
-            <div class="wgss-id-meta">
-              <div><b>${esc(s.first || "")} ${esc(s.father || "")} ${esc(s.gfather || "")}</b></div>
-              <div>Username: <b>${esc(s.username || "")}</b></div>
-              <div>Grade: ${esc(s.grade || "-")} ${esc(s.section || "")} | Group: ${esc(s.group || "ALL")}</div>
-              ${extraInfo ? `<div>${esc(extraInfo)}</div>` : ""}
-            </div>
-          </div>
-          <div class="wgss-id-barcode-wrap">
-            ${makeBarcodeSVG(s.username || s.id)}
-            <div style="font-size:10px;font-weight:700;letter-spacing:0.08em;color:#334155;">${esc(s.username || s.id)}</div>
-          </div>
-        </div>
-      `).join("");
-      students.forEach((s, idx) => {
-        loadPhotoFromIDB(s.photoId).then(dataUrl => {
-          const img = document.getElementById("wgss_id_img_" + idx);
-          if (img && dataUrl) img.src = dataUrl;
-        });
-      });
-    }
-
-    [schoolEl, extraEl, filterEl].forEach(el => el.addEventListener("input", renderIds));
-    renderIds();
-  };
-
-  // Inject quick-access buttons in header right area
-  function injectButtons() {
-    const header = document.querySelector("header");
-    if (!header || document.getElementById("wgssAdminV2BtnBar")) return;
-    const bar = document.createElement("div");
-    bar.id = "wgssAdminV2BtnBar";
-    bar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
-    bar.innerHTML = `
-      <button type="button" class="secondary" style="font-size:12px;padding:6px 10px;" onclick="openWgssDetailedReviewModal()">Detailed Answers</button>
-      <button type="button" class="success" style="font-size:12px;padding:6px 10px;" onclick="openWgssStudentIdGenerator()">Student ID Cards</button>
-    `;
-    const right = header.lastElementChild;
-    if (right && right !== header.firstElementChild) right.prepend(bar);
-    else header.appendChild(bar);
-  }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", injectButtons);
-  else injectButtons();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyAdminBg);
+  else applyAdminBg();
+  window.addEventListener('load', applyAdminBg);
 })();
 </script>
 
