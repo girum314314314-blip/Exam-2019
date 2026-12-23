@@ -15,7 +15,7 @@
     z-index: 0;
     pointer-events: none;
     background-color: #0f172a;
-    background-image: linear-gradient(rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.35)), url('Wolkite School_ A Brighter Future.webp');
+    background-image: linear-gradient(rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.35)), url('Wolkite School_ A Brighter Future.jpg');
     background-repeat: no-repeat;
     background-position: center center;
     background-size: cover;
@@ -1073,7 +1073,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
             <div class="card-box" style="max-width:720px;">
                 <h3 style="margin-top:0;">Gmail Account Cloud Storage</h3>
                 <div class="field"><label>Gmail</label><input type="text" id="gmailSyncEmail"></div>
-                <div class="field"><label>Apps Script URL</label><input type="text" id="gmailSyncUrl" value="https://script.google.com/macros/s/AKfycbw4DpvmHKCyugmbF22Ai8bqHgUY1XuuJs-xnKptyMe6A1tdlPeuTNjANB--LWQ3FYwXXg/exec"></div>
+                <div class="field"><label>Apps Script URL</label><input type="text" id="gmailSyncUrl" value="https://script.google.com/macros/s/AKfycby_4UTuuV-SsqTZyGSt0ltizmmNo_d6a0AeaYLTaz_7Fvk2_frYc4cEObiRCZE6fp4N5g/exec"></div>
                 <div class="field"><label>Auto-Sync</label><select id="gmailAutoSync"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
                 <button type="button" onclick="saveGmailSyncSettings()">Save</button>
                 <button type="button" class="success" onclick="pushToGmailStorage(true)">Push → Gmail</button>
@@ -1143,7 +1143,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
 
 <script>
 const DEFAULT_ADMIN_PASSWORD = "@Girum1065";
-const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbw4DpvmHKCyugmbF22Ai8bqHgUY1XuuJs-xnKptyMe6A1tdlPeuTNjANB--LWQ3FYwXXg/exec";
+const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycby_4UTuuV-SsqTZyGSt0ltizmmNo_d6a0AeaYLTaz_7Fvk2_frYc4cEObiRCZE6fp4N5g/exec";
 const WGSS_INTERNAL_SECRET = "WGSS_2019_WOLKITE_SECURE_EXAM_PORTAL_KEY_#948271";
 
 let students = [], teachers = [], questions = [], subjects = [], markSettings = { tfMark: 1, mcMark: 1 };
@@ -1343,12 +1343,34 @@ async function pushToGmailStorage(manual) {
     if (manual) setStatus("gmailSyncStatus", "Syncing...", false);
     try {
         let cloudBase = null;
-        try { const r = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load"); const j = await r.json(); if (j && j.ok) cloudBase = j.payload; } catch (_) {}
+        try {
+            const lr = await fetch(url + (url.includes("?") ? "&" : "?") + "action=load", { cache: "no-store" });
+            const ltxt = await lr.text();
+            const lj = JSON.parse(ltxt);
+            if (lj && lj.ok) cloudBase = lj.payload;
+        } catch (_) {}
         const payload = await buildFullSystemPayload(cloudBase);
-        const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "save", payload }) });
-        const d = await r.json();
-        if (manual) setStatus("gmailSyncStatus", d && d.ok ? "Synced to Gmail." : "Sync failed.", !(d && d.ok));
-    } catch (_) { if (manual) setStatus("gmailSyncStatus", "Network error.", true); }
+        const r = await fetch(url, {
+            method: "POST",
+            redirect: "follow",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "save", payload })
+        });
+        const txt = await r.text();
+        let d = null;
+        try { d = JSON.parse(txt); } catch (_) {
+            throw new Error("Non-JSON response (HTTP " + r.status + "): " + txt.slice(0, 120));
+        }
+        if (d && d.ok) {
+            if (manual) setStatus("gmailSyncStatus", "Synced to Gmail.", false);
+        } else {
+            const msg = (d && d.error) ? d.error : ("HTTP " + r.status);
+            if (manual) setStatus("gmailSyncStatus", "Sync failed: " + msg, true);
+        }
+    } catch (err) {
+        const msg = (err && err.message) ? err.message : "Network error.";
+        if (manual) setStatus("gmailSyncStatus", "Sync failed: " + msg, true);
+    }
 }
 async function pullFromGmailStorage(silent) {
     const url = getAdminSyncUrl(); if (!url) return false;
