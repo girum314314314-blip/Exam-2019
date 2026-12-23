@@ -1761,7 +1761,7 @@ window.authenticateStudentWithCameraPhoto=async()=>{
  auth=window.wgssGuard.student();lost=false;
  try{if(!navigator.onLine)throw 0;const r=await call({claim:true});
   if(r.error==='busy'){message('This account is open on another device. Log out there, or wait 2 minutes.');auth=null;return null}
-  if(!r.ok){message('The password was not accepted by the school cloud.');auth=null;return null}
+  if(!r.ok){message(r.error==='nodata'?'The school cloud has no student list yet. Admin: enter the staff key and press Push → Gmail.':r.error==='auth'?'The school cloud has no student with this username and password, or the account is inactive. Admin: press Push → Gmail, then try again.':/Unknown POST action/.test(r.error)?'The cloud script is old. Admin: deploy a New version of Code.gs.':'Cloud error: '+r.error);auth=null;return null}
   Object.entries(r.progress||{}).forEach(([k,v])=>{if(stamp(v)>stamp(read(k)))localStorage.setItem(k,JSON.stringify(v))});
   const users=read('wgss_offline_users')||{};users[stu.username]=stu;localStorage.setItem('wgss_offline_users',JSON.stringify(users));
   return stu;

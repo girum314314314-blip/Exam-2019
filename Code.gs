@@ -230,7 +230,7 @@ function sessionUser(auth) {
 }
 function handleSession(body) {
   const u = sessionUser(body.auth), device = String(body.device || '');
-  if (!u || !device) return { ok:false, error:'auth' };
+  if (!u || !device) return { ok:false, error:((readJsonFile(SYSTEM_FILE) || {}).students || []).length ? 'auth' : 'nodata' };
   const cache = CacheService.getScriptCache(), k = 'ses_' + u;
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
