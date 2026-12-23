@@ -1075,7 +1075,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
             <h2>Anti-Cheat &amp; Activity Audit Log</h2>
             <div class="card-box">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                    <span id="adminSyncQueueBadge" class="sync-queue-pill ok">Sync Queue: 0 pending</span>
+                    <span id="auditSyncQueueBadge" class="sync-queue-pill ok">Sync Queue: 0 pending</span>
                     <div>
                         <button type="button" class="secondary" onclick="renderAuditLogTable()">Refresh</button>
                         <button type="button" onclick="window.print()">Print / Save PDF</button>
@@ -1095,7 +1095,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
             <div class="card-box" style="max-width:720px;">
                 <h3 style="margin-top:0;">Gmail Account Cloud Storage</h3>
                 <div class="field"><label>Gmail</label><input type="text" id="gmailSyncEmail"></div>
-                <div class="field"><label>Apps Script URL</label><input type="text" id="gmailSyncUrl" value="https://script.google.com/macros/s/AKfycbw4DpvmHKCyugmbF22Ai8bqHgUY1XuuJs-xnKptyMe6A1tdlPeuTNjANB--LWQ3FYwXXg/exec"></div>
+                <div class="field"><label>Apps Script URL</label><input type="text" id="gmailSyncUrl" value="https://script.google.com/macros/s/AKfycbwzEEaVxirdDrzMpKcFUYqahSlIi6MKWH9NpbgxwpuRRVQmsMKPSZm1UpKYsPvbyYdO1Q/exec"></div>
                 <div class="field"><label>Auto-Sync</label><select id="gmailAutoSync"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
                 <button type="button" onclick="saveGmailSyncSettings()">Save</button>
                 <button type="button" class="success" onclick="pushToGmailStorage(true)">Push → Gmail</button>
@@ -1165,7 +1165,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
 
 <script>
 const DEFAULT_ADMIN_PASSWORD = "@Girum1065";
-const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbw4DpvmHKCyugmbF22Ai8bqHgUY1XuuJs-xnKptyMe6A1tdlPeuTNjANB--LWQ3FYwXXg/exec";
+const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbwzEEaVxirdDrzMpKcFUYqahSlIi6MKWH9NpbgxwpuRRVQmsMKPSZm1UpKYsPvbyYdO1Q/exec";
 const WGSS_INTERNAL_SECRET = "WGSS_2019_WOLKITE_SECURE_EXAM_PORTAL_KEY_#948271";
 
 let students = [], teachers = [], questions = [], subjects = [], markSettings = { tfMark: 1, mcMark: 1 };
