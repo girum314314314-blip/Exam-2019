@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+(()=>{
+const ADMIN=false, real=window.fetch.bind(window);
+let creds=null, key=sessionStorage.getItem('wgss_staff_key')||'', asked=false;
+const school=u=>typeof DEFAULT_GMAIL_SYNC_URL==='string'&&[DEFAULT_GMAIL_SYNC_URL,localStorage.getItem('wgss_trusted_url')||''].some(x=>x&&String(u).split('?')[0]===x.split('?')[0]);
+const student=()=>{const u=document.getElementById('loginUser')?.value.trim(),p=document.getElementById('loginPass')?.value.trim();if(u&&p)creds={u,p};return window.wgssCreds||creds};
+const send=(url,body)=>real(url,{signal:AbortSignal.timeout?.(30000),method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+window.fetch=async(url,o={})=>{
+ if(!school(url))return real(url,o);
+ const body=o.body?JSON.parse(o.body):{action:new URL(url).searchParams.get('action')||'ping'};
+ const go=()=>send(String(url).split('?')[0],Object.assign(body,ADMIN?{key}:{auth:student()}));
+ let r=await go();
+ if(ADMIN){const j=await r.clone().json();
+  if((j.partial||j.error==='auth')&&!asked){asked=true;key=prompt('Staff cloud key')||'';sessionStorage.setItem('wgss_staff_key',key);r=await go()}
+  const k=await r.clone().json();
+  if(k.partial||k.error==='auth'){sessionStorage.removeItem('wgss_staff_key');return new Response('{"ok":false,"error":"auth"}')}}
+ else if(body.action==='load'){const j=await r.clone().json();if(j.payload&&j.payload.students)localStorage.setItem('wgss_partial','1')}
+ return r;
+};
+window.wgssGuard={send,student};
+})();</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
@@ -1549,97 +1571,232 @@ function renderStudentResultsAndCharts() {
 })();
 </script>
 
+<script>
+(()=>{
+const ADMIN=false;
+/* A browser may still hold an old cloud address. Use the address written in the page, unless an admin saved another one here. */
+const want=localStorage.getItem('wgss_trusted_url')||DEFAULT_GMAIL_SYNC_URL;
+localStorage.setItem('wgss_gmail_sync_url',want);
+if(ADMIN){const keep=window.saveGmailSyncSettings;if(keep)window.saveGmailSyncSettings=(...a)=>{const r=keep(...a),u=(localStorage.getItem('wgss_gmail_sync_url')||'').trim();if(u)localStorage.setItem('wgss_trusted_url',u);return r}}
+if(ADMIN){
+ /* This browser holds one student's copy: get the full data back before anything is saved. */
+ if(localStorage.getItem('wgss_partial')){const push=window.pushToGmailStorage;window.pushToGmailStorage=async()=>{};
+  addEventListener('load',async()=>{if(await window.pullFromGmailStorage(true)){localStorage.removeItem('wgss_partial');location.reload()}else alert('Cloud data is not loaded, so saving to the cloud is off. Reload and enter the staff key.')})}
+ return;
+}
+const Q='wgss_outbox', read=()=>JSON.parse(localStorage.getItem(Q)||'[]');
+const note=document.createElement('div');note.style.cssText='position:fixed;top:0;left:0;right:0;z-index:100000;padding:8px;text-align:center;background:#ffe714;color:#000;display:none';document.body.append(note);
+const show=t=>{note.textContent=t;note.style.display=t?'block':'none'};
+let busy=false;
+async function flush(){if(busy)return;busy=true;
+ try{for(const item of read()){show('Sending your work to the school cloud. Keep this page open.');
+  const j=await(await window.wgssGuard.send(getExamCloudUrl(),{action:'save',auth:item.auth,payload:item.payload})).json();
+  if(!j.ok)throw 0;
+  localStorage.setItem(Q,JSON.stringify(read().filter(x=>x.id!==item.id)));show('Saved to the school cloud.');setTimeout(()=>show(''),5000)}}
+ catch(e){show('Not yet saved to the cloud. It will try again. Tell your teacher if this stays.')}
+ busy=false}
+window.pushStudentUpdateToCloud=()=>{const auth=window.wgssGuard.student();if(!auth)return;
+ const own=k=>JSON.parse(localStorage.getItem(k)||'[]').filter(r=>(r.username||r.leaderUsername)===auth.u);
+ const q=read();q.push({id:Date.now()+'_'+Math.random(),auth,payload:{results:own('wgss_results'),worksheetSubmissions:own('wgss_worksheet_submissions'),groupSubmissions:own('wgss_group_submissions'),reentryRequests:own('wgss_reentry_requests')}});
+ localStorage.setItem(Q,JSON.stringify(q));flush()};
+flush();setInterval(flush,20000);addEventListener('online',flush);
+})();</script>
+<script>
+(()=>{
+const ADMIN=false, K='wgss_addon_v1';
+const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const data=()=>Object.assign({att:{},notices:[],explain:{}},rd(K,{}));
+const write=d=>{try{localStorage.setItem(K,JSON.stringify(d))}catch(e){alert('Storage is full. Nothing was saved.')}};
+let timer,chain=Promise.resolve();
+const P=K+'_pending', nid=n=>[n.d,n.g||'',n.t].join('|'), pend=()=>Object.assign({att:{},explain:{},add:[],del:[]},rd(P,{}));
+const put=d=>{const old=data();write(d);if(!isAdmin)return;const q=pend();
+ Object.entries(d.att).forEach(([day,m])=>Object.entries(m).forEach(([u,c])=>{if(old.att[day]?.[u]!==c)(q.att[day]||={})[u]=c}));
+ Object.entries(d.explain).forEach(([k,v])=>{if(old.explain[k]!==v)q.explain[k]=v});
+ const had=old.notices.map(nid),has=d.notices.map(nid);
+ d.notices.filter(n=>!had.includes(nid(n))).forEach(n=>{q.add.push(n);q.del=q.del.filter(x=>x!==nid(n))});
+ had.filter(x=>!has.includes(x)).forEach(x=>{q.del.push(x);q.add=q.add.filter(n=>nid(n)!==x)});
+ localStorage.setItem(P,JSON.stringify(q));clearTimeout(timer);timer=setTimeout(sync,500)};
+const sync=()=>chain=chain.then(run);
+async function run(){try{
+ const f=ADMIN?window.getAdminSyncUrl:window.getExamCloudUrl,url=f&&f();if(!url)return;
+ const sent=localStorage.getItem(P);
+ if(sent){const r=await(await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveAddon',payload:JSON.parse(sent)})})).json();
+  if(!r.ok)return;if(localStorage.getItem(P)===sent)localStorage.removeItem(P)}
+ const j=await(await fetch(url+(url.includes('?')?'&':'?')+'action=loadAddon')).json();
+ if(!j.ok||!j.payload||localStorage.getItem(P))return;
+ const c=j.payload,d=data();Object.keys(c.att).forEach(k=>d.att[k]=Object.assign(d.att[k]||{},c.att[k]));
+ Object.assign(d.explain,c.explain);d.notices=c.notices;write(d)}catch(e){}}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const el=(t,h,c)=>{const e=document.createElement(t);e.innerHTML=h||'';if(c)e.className=c;return e};
+const stu=()=>rd('wgss_students',[]), res=()=>rd('wgss_results',[]);
+const name=s=>`${s.first||''} ${s.father||''}`.trim();
+const uniq=a=>[...new Set(a.map(String))].sort();
+const save=(n,t)=>{const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t]));a.download=n;a.click()};
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let box,body,isAdmin=false;
 
-<!-- WGSS Additive File Transaction Ledger (student_to_teacher + inbox) -->
-<script id="wgss-file-transactions-exam">
-(function () {
-  if (window.__wgssFileTxExamLoaded) return;
-  window.__wgssFileTxExamLoaded = true;
-  const TX_KEY = "wgss_file_transactions_v1";
+document.head.append(el('style',`#xb{position:fixed;left:12px;bottom:12px;z-index:99998;padding:12px 16px;border:0;border-radius:24px;background:#00387a;color:#ffe714;font-weight:700}
+#xo{position:fixed;inset:0;z-index:99999;background:#fff;color:#0b1f3a;overflow:auto;padding:12px;font:15px system-ui}
+#xo button,#xo input,#xo select,#xo textarea{font:inherit;width:auto;margin:3px;padding:8px 10px;border:1px solid #0052a8;border-radius:6px;background:#fff;color:#0b1f3a}
+#xo textarea{width:100%;box-sizing:border-box}#xo table{width:100%;border-collapse:collapse}#xo td,#xo th{border:1px solid #cbd5e1;padding:6px;text-align:left;color:#0b1f3a;background:#fff}
+#xo .r{display:flex;flex-wrap:wrap;align-items:center;box-sizing:border-box;border:1px solid #cbd5e1;justify-content:space-between;width:100%;margin:4px 0;padding:14px}#xo .P{background:#dcfce7}#xo .A{background:#fee2e2}#xo .L{background:#fef9c3}#xo .E{background:#dbeafe}`));
 
-  function readTx() {
-    try { return JSON.parse(localStorage.getItem(TX_KEY) || "[]"); } catch (_) { return []; }
-  }
-  function saveTx(arr) {
-    localStorage.setItem(TX_KEY, JSON.stringify(arr));
-  }
-  function mergeTx(incoming) {
-    const map = new Map();
-    readTx().forEach(t => { if (t && t.txId) map.set(t.txId, t); });
-    (incoming || []).forEach(t => { if (t && t.txId) map.set(t.txId, Object.assign({}, map.get(t.txId), t)); });
-    const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    saveTx(merged);
-    return merged;
-  }
-  async function sha256Hex(arrayBuffer) {
-    const hash = await crypto.subtle.digest("SHA-256", arrayBuffer);
-    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
-  }
-  function arrayBufferToBase64(buffer) {
-    const bytes = new Uint8Array(buffer);
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    }
-    return btoa(bin);
-  }
+function open(tabs){
+ box?.remove();box=el('div','<button id="xc">Close</button><nav></nav><div></div>');box.id='xo';document.body.append(box);
+ box.querySelector('#xc').onclick=()=>box.remove();body=box.lastChild;
+ for(const [n,f] of tabs){const b=el('button',n);b.onclick=()=>{body.innerHTML='';f()};box.querySelector('nav').append(b)}
+ body.innerHTML='';tabs[0][1]();
+}
+const add=(...a)=>body.append(...a);
+const select=(label,vals)=>{const s=el('select',`<option value="">${label}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join(''));return s};
+const btn=(t,f)=>{const b=el('button',t);b.onclick=f;return b};
+function classPicker(onchange){
+ const g=select('All grades',uniq(stu().map(s=>s.grade))),s=select('All sections',uniq(stu().map(s=>s.section||'')).filter(Boolean));
+ g.onchange=s.onchange=onchange;add(g,s);
+ return()=>stu().filter(x=>(!g.value||String(x.grade)===g.value)&&(!s.value||String(x.section)===s.value)).sort((a,b)=>name(a).localeCompare(name(b)));
+}
 
-  window.wgssSubmitStudentFileTx = async function (file, meta) {
-    if (!file) throw new Error("No file selected.");
-    const stu = window.currentStudent || window.wsCurrentStudent || window.grpCurrentStudent;
-    if (!stu) throw new Error("Student not logged in.");
+function attendance(){
+ const date=el('input');date.type='date';date.value=today();add(date);
+ const list=el('div'),pick=classPicker(()=>draw());
+ const words={P:'Present',A:'Absent',L:'Late',E:'Excused'};
+ const setAll=async()=>{await sync();const d=data(),day=d.att[date.value]||={};pick().forEach(s=>day[s.username]||='P');put(d);draw()};
+ const rolls=el('input');rolls.placeholder='Absent roll numbers: 3, 7, 12';
+ add(rolls,btn('Save absent, others present',async()=>{await sync();const all=pick();if(new Set(all.map(s=>s.grade+'|'+s.section)).size!==1)return alert('Choose one grade and one section first.');
+  const want=rolls.value.split(/[\s,]+/).filter(Boolean).map(Number),have=all.map(s=>Number(s.roll)),bad=want.filter(n=>!have.includes(n));
+  if(bad.length)return alert('No student with roll number: '+bad.join(', '));
+  const d=data(),day=d.att[date.value]||={};all.forEach(s=>day[s.username]=want.includes(Number(s.roll))?'A':'P');put(d);rolls.value='';draw()}));
+ add(btn('Mark the rest present',setAll),btn('Download month (CSV)',()=>{
+  const d=data(),m=date.value.slice(0,7),days=Object.keys(d.att).filter(x=>x.startsWith(m));
+  save(`attendance-${m}.csv`,'Username,Name,Grade,Section,Present,Absent,Late,Excused\n'+pick().map(s=>[s.username,name(s),s.grade,s.section,...'PALE'.split('').map(c=>days.filter(x=>d.att[x][s.username]===c).length)].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n'))}),el('p','Tap Present, Absent, Late or Excused beside a name. Changes save automatically.'),list);
+ function draw(){const day=data().att[date.value]||{};list.innerHTML='';
+  const all=pick(),n=c=>all.filter(s=>day[s.username]===c).length;
+  list.append(el('p',`${all.length} students, ${n('P')} present, ${n('A')} absent, ${n('L')} late`));
+  all.forEach(s=>{const c=day[s.username],row=el('div',`<span>${esc(s.roll||'')} ${esc(name(s))}</span><span></span>`,'r '+(c||''));
+   Object.entries(words).forEach(([k,w])=>{const b=btn(w,()=>{const d=data();(d.att[date.value]||={})[s.username]=k;put(d);draw()});if(c===k){b.style.background='#00387a';b.style.color='#fff'}row.lastChild.append(b)});list.append(row)})}
+ date.onchange=draw;draw();sync().then(draw);
+}
 
-    const buf = await file.arrayBuffer();
-    const sha256 = await sha256Hex(buf);
-    const fileBase64 = arrayBufferToBase64(buf);
-    const tx = {
-      txId: "TX_S2T_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-      direction: "student_to_teacher",
-      fromUser: stu.username,
-      toUser: (meta && meta.toUser) || "TEACHER",
-      grade: String(stu.grade || ""),
-      section: String(stu.section || "").toUpperCase(),
-      subject: (meta && meta.subject) || "",
-      worksheetId: (meta && meta.worksheetId) || "",
-      fileName: file.name,
-      mimeType: file.type || "application/octet-stream",
-      sizeBytes: file.size,
-      sha256,
-      status: "sent",
-      createdAt: Date.now()
-    };
+function rows(list){
+ const all=res();
+ const out=list.map(s=>{const by={};all.filter(r=>r.username===s.username).forEach(r=>(by[r.subject]||=[]).push(+r.percent||0));
+  const subs=Object.entries(by).map(([k,v])=>[k,Math.round(v.reduce((a,b)=>a+b,0)/v.length)]);
+  const total=subs.reduce((a,x)=>a+x[1],0);return{s,subs,total,avg:subs.length?+(total/subs.length).toFixed(1):null}});
+ out.forEach(r=>{const peers=out.filter(o=>String(o.s.grade)===String(r.s.grade)&&o.s.section===r.s.section&&o.avg!==null);r.of=peers.length;r.rank=r.avg===null?'-':1+peers.filter(o=>o.avg>r.avg).length});
+ return out.sort((a,b)=>(b.avg??-1)-(a.avg??-1));
+}
+function card(r){const w=window.open('');if(!w)return alert('Allow pop-ups to print report cards.');
+ w.document.write(`<title>Report card</title><style>body{font:15px system-ui;padding:24px}td,th{border:1px solid #333;padding:6px 14px}table{border-collapse:collapse;width:100%}</style><img src="${new URL('wolkite.jpeg',location.href)}" width="90" onerror="this.remove()"><h2>Wolkite Secondary School report card</h2><p>${esc(name(r.s))} (${esc(r.s.username)}), Grade ${esc(r.s.grade)} ${esc(r.s.section)}</p><table><tr><th>Subject</th><th>Average %</th></tr>${r.subs.map(x=>`<tr><td>${esc(x[0])}</td><td>${x[1]}</td></tr>`).join('')}</table><p>Total: ${r.total}. Average: ${r.avg??'-'}. Section rank: ${r.rank} of ${r.of}.</p><p>Teacher: ________ Director: ________</p>`);w.document.close();setTimeout(()=>w.print(),500)}
+function ranking(){const t=el('div'),pick=classPicker(()=>draw());add(el('p','Rank is within each section, by average of subject averages from online exam results.'),t);
+ function draw(){t.innerHTML='<table><tr><th>Rank</th><th>Name</th><th>Class</th><th>Average</th><th></th></tr></table>';rows(pick()).forEach(r=>{const tr=el('tr',`<td>${r.rank}</td><td>${esc(name(r.s))}</td><td>${esc(r.s.grade)} ${esc(r.s.section)}</td><td>${r.avg??'-'}</td><td></td>`);tr.lastChild.append(btn('Print card',()=>card(r)));t.firstChild.append(tr)})}draw()}
 
-    mergeTx([tx]);
-    const url = typeof getExamCloudUrl === "function" ? getExamCloudUrl() : (localStorage.getItem("wgss_gmail_sync_url") || "");
-    if (!url) return { ok: true, localOnly: true, tx };
+function analysis(){const m={};res().forEach(r=>(r.questions||[]).forEach((q,i)=>{const k=r.subject+'|'+q.question,x=m[k]||={s:r.subject,q:q.question,n:0,w:0};x.n++;if((r.answers||[])[i]!==q.correct)x.w++}));
+ add(el('p','Hardest questions first.'),el('table','<tr><th>Subject</th><th>Question</th><th>Wrong</th></tr>'+Object.values(m).sort((a,b)=>b.w/b.n-a.w/a.n).map(x=>`<tr><td>${esc(x.s)}</td><td>${esc(x.q)}</td><td>${Math.round(100*x.w/x.n)}% of ${x.n}</td></tr>`).join('')))}
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "appendTx", tx, fileBase64 })
-    });
-    const data = await res.json();
-    if (data && data.ok) {
-      tx.driveFileId = data.driveFileId || "";
-      tx.driveUrl = data.driveUrl || "";
-      mergeTx([tx]);
-    }
-    return data;
-  };
+function explain(){const qs=rd('wgss_questions',[]),sel=select('Choose a question',uniq(qs.map(q=>q.question))),t=el('textarea');t.rows=4;
+ sel.onchange=()=>t.value=data().explain[sel.value]||'';sel.style.maxWidth='100%';
+ add(el('p','Students see an explanation after they submit, so add it only when everyone has finished.'),sel,t,btn('Save explanation',()=>{if(!sel.value)return;const d=data();d.explain[sel.value]=t.value.trim();put(d);alert('Saved')}))}
 
-  window.wgssPullStudentInboxTx = async function () {
-    const stu = window.currentStudent || window.wsCurrentStudent || window.grpCurrentStudent;
-    if (!stu) return [];
-    const url = typeof getExamCloudUrl === "function" ? getExamCloudUrl() : (localStorage.getItem("wgss_gmail_sync_url") || "");
-    if (!url) return readTx();
-    const qs = `?action=listTx&toUser=${encodeURIComponent(stu.username)}&grade=${encodeURIComponent(stu.grade || "")}`;
-    const res = await fetch(url + qs);
-    const data = await res.json();
-    if (data && data.ok) return mergeTx(data.transactions || []);
-    return readTx();
-  };
+function notices(){const list=el('div'),grades=['9','10','11','12'];
+ const opts=(e,all)=>{e.innerHTML=`<option value="">${all}</option>`+grades.map(g=>`<option value="${g}">Grade ${g}</option>`).join('');return e};
+ if(isAdmin){const to=opts(el('select'),'For all grades'),t=el('textarea');t.placeholder='Notice or timetable, for example: Monday, Maths exam, 8:30';
+  add(to,t,btn('Post notice',()=>{if(!t.value.trim())return;const d=data();d.notices.unshift({d:today(),g:to.value,t:t.value.trim()});put(d);t.value='';draw()}),el('hr'))}
+ const f=opts(el('select'),'Browse all notices');f.onchange=()=>draw();add(f,list);
+ function draw(){list.innerHTML='';data().notices.forEach((n,i)=>{if(f.value&&n.g&&n.g!==f.value)return;
+   const p=el('p',`<b>${n.g?'Grade '+esc(n.g):'All grades'}, ${esc(n.d)}</b><br>${esc(n.t).replace(/\n/g,'<br>')}<br>`);
+   if(isAdmin)p.append(btn('Delete',()=>{if(!confirm('Delete this notice?'))return;const d=data();d.notices.splice(i,1);put(d);draw()}));list.append(p)});
+  if(!list.children.length)list.innerHTML='<p>No notices for this choice.</p>'}draw()}
+
+function promote(){const g=select('Grade to promote',['9','10','11']);add(el('p','Moves every student in one grade up a grade. Promote 11 first, then 10, then 9. Download a school file first.'),g,btn('Promote',()=>{
+ if(!g.value)return;const all=stu(),hit=all.filter(s=>String(s.grade).replace(/\D/g,'')===g.value);
+ if(!confirm(`Promote ${hit.length} students from Grade ${g.value}?`))return;
+ hit.forEach(s=>s.grade=typeof s.grade==='number'?s.grade+1:String(s.grade).replace(g.value,+g.value+1));
+ localStorage.setItem('wgss_students',JSON.stringify(all));location.reload()}))}
+
+function files(){const f=el('input');f.type='file';f.accept='.json';
+ f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!x.att||!x.notices)throw 0;put(x);alert('School file loaded')}catch(e){alert('That is not a school file.')}};
+ if(isAdmin)add(btn('Download school file',()=>save('school-file.json',JSON.stringify(data()))));
+ add(el('p','Load a school file to copy notices, attendance and explanations to this device:'),f)}
+
+function mine(){const u=el('input'),p=el('input'),out=el('div');u.placeholder='Student username';p.placeholder='Password';p.type='password';
+ add(el('p','For students and parents.'),u,p,btn('Show record',async()=>{window.wgssCreds={u:u.value.trim(),p:p.value};await window.pullExamDataFromCloud(false);await sync();window.wgssCreds=null;const s=stu().find(s=>s.username===u.value.trim()&&s.password===p.value);
+  if(!s)return out.innerHTML='<p>Username or password is wrong.</p>';
+  const d=data(),days=Object.values(d.att).map(x=>x[s.username]),n=c=>days.filter(x=>x===c).length;
+  out.innerHTML=`<h3>${esc(name(s))}</h3><p>Attendance: ${n('P')} present, ${n('A')} absent, ${n('L')} late, ${n('E')} excused</p>`;
+  const access=rd('wgss_student_result_access',{});
+  if(localStorage.getItem('wgss_global_result_access')==='false'||localStorage.getItem('wgss_global_result_access')==='disabled'||access[s.username]===false)return out.append(el('p','Results are not released.'));
+  res().filter(r=>r.username===s.username&&r.showInExamPage!==false).forEach(r=>out.append(el('p',`<b>${esc(r.subject)}: ${esc(r.score)}/${esc(r.total)}</b>`+(r.questions||[]).map((q,i)=>d.explain[q.question]?`<br>${esc(q.question)}<br>Your answer: ${esc((r.answers||[])[i]||'-')}. Correct: ${esc(q.correct)}. ${esc(d.explain[q.question])}`:'').join(''))))}),out)}
+
+function staff(){const u=prompt('Admin or teacher username');if(!u)return;const p=prompt('Password');
+ const ok=l=>rd(l,[]).some(a=>a.username===u.trim()&&a.password===p&&a.active!==false);
+ const boss=ok('wgss_admins');if(!boss&&!ok('wgss_teachers'))return alert('Wrong username or password.');
+ isAdmin=true;const t=[['Attendance',attendance],['Ranking and report cards',ranking],['Question analysis',analysis],['Explanations',explain],['Notices and timetable',notices]];
+ if(boss)t.push(['Promote grade',promote],['School file',files]);open(t)}
+
+const b=el('button',ADMIN?'Attendance and tools':'Notices and my record');b.id='xb';
+b.onclick=()=>{if(window.examActiveLock)return alert('Finish your exam first.');ADMIN?staff():open([['Notices',notices],['My record',mine],['Load school file',files]])};
+document.body.append(b);
+sync();addEventListener('online',sync);
+
+if(!ADMIN){const am={'Student Login':'የተማሪ መግቢያ','Username':'የተጠቃሚ ስም','Password':'የይለፍ ቃል','Log Out':'ውጣ','Previous':'ቀዳሚ','Next':'ቀጣይ','Submit Exam':'ፈተናውን አስገባ'};
+ let on=false;const l=btn('አማርኛ',()=>{on=!on;const map=on?am:Object.fromEntries(Object.entries(am).map(([a,c])=>[c,a]));
+  const w=document.createTreeWalker(document.body,4);let n;while(n=w.nextNode()){const k=n.nodeValue.trim();if(map[k])n.nodeValue=n.nodeValue.replace(k,map[k])}l.textContent=on?'English':'አማርኛ'});
+ l.style.cssText='position:fixed;right:12px;bottom:12px;z-index:99998;padding:10px';document.body.append(l)}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
+<script>
+(()=>{
+let device=localStorage.getItem('wgss_dev');
+if(!device){device=Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('wgss_dev',device)}
+let auth=null,sent='',lost=false;
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const stamp=x=>x?.lastSavedAt||0;
+const work=()=>Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('wgss_exam_state_'+auth.u+'_')||k.startsWith('wgss_ws_draft_'+auth.u+'_')).map(k=>[k,read(k)]));
+const call=async o=>(await window.wgssGuard.send(getExamCloudUrl(),Object.assign({action:'session',auth,device},o))).json();
+const message=t=>{const e=document.getElementById('loginError');if(e){e.style.color='red';e.textContent=t}};
 
+const login=window.authenticateStudentWithCameraPhoto;
+window.authenticateStudentWithCameraPhoto=async()=>{
+ const name=document.getElementById('loginUser')?.value.trim();
+ const saved=(read('wgss_offline_users')||{})[name];
+ if(saved){const list=read('wgss_students')||[];if(!list.some(x=>x.username===name))localStorage.setItem('wgss_students',JSON.stringify(list.concat(saved)))}
+ const stu=await login();if(!stu)return null;
+ auth=window.wgssGuard.student();lost=false;
+ try{if(!navigator.onLine)throw 0;const r=await call({claim:true});
+  if(r.error==='busy'){message('This account is open on another device. Log out there, or wait 2 minutes.');auth=null;return null}
+  if(!r.ok){message(r.error==='nodata'?'The school cloud has no student list yet. Admin: enter the staff key and press Push → Gmail.':r.error==='auth'?'The school cloud has no student with this username and password, or the account is inactive. Admin: press Push → Gmail, then try again.':/Unknown POST action/.test(r.error)?'The cloud script is old. Admin: deploy a New version of Code.gs.':'Cloud error: '+r.error);auth=null;return null}
+  Object.entries(r.progress||{}).forEach(([k,v])=>{if(stamp(v)>stamp(read(k)))localStorage.setItem(k,JSON.stringify(v))});
+  const users=read('wgss_offline_users')||{};users[stu.username]=stu;localStorage.setItem('wgss_offline_users',JSON.stringify(users));
+  return stu;
+ }catch(e){
+  // no internet: login() has already checked the password against the data stored on this device
+  message('Offline. Using the data stored on this device. Your work will be sent later.');return stu}
+};
+
+async function beat(){if(!auth||lost)return;
+ try{const all=work(),text=JSON.stringify(all);
+  const r=await call(text===sent?{}:{progress:all});
+  if(r.ok)sent=text;
+  else if(r.error==='busy'){lost=true;auth=null;alert('Your account is now open on another device.');window.allowUnload=true;location.reload()}
+ }catch(e){}}
+setInterval(beat,20000);
+
+const logout=window.studentLogoutSaveProgress;
+window.studentLogoutSaveProgress=async()=>{
+ if(auth){saveCurrentAnswer();saveExamState('logout');await beat();try{await call({action:'release'})}catch(e){}}
+ logout();
+};
+
+const draftKey=()=>'wgss_ws_draft_'+wsCurrentStudent.username+'_'+wsSelectedWorksheet.id;
+const keep=window.saveCurrentWsAnswer;
+window.saveCurrentWsAnswer=()=>{keep();if(wsCurrentStudent&&wsSelectedWorksheet)localStorage.setItem(draftKey(),JSON.stringify({answers:wsStudentAnswers,checked:wsCheckedFlags,index:wsCurrentIndex,lastSavedAt:Date.now()}))};
+const openWs=window.openWorksheetWorkspace;
+window.openWorksheetWorkspace=id=>{openWs(id);if(!wsCurrentStudent||!wsSelectedWorksheet)return;const d=read(draftKey());
+ if(d&&!d.done){wsStudentAnswers=d.answers;wsCheckedFlags=d.checked;wsCurrentIndex=d.index;renderSingleWsQuestion()}};
+const submitWs=window.submitWorksheetAnswers;
+window.submitWorksheetAnswers=e=>{const k=wsCurrentStudent&&draftKey();submitWs(e);if(k)localStorage.setItem(k,JSON.stringify({done:true,lastSavedAt:Date.now()}));beat()};
+setInterval(()=>{const v=document.getElementById('wsWorkspaceView');if(auth&&v&&!v.classList.contains('hidden'))window.saveCurrentWsAnswer()},5000);
+})();</script>
 </body>
 </html>
