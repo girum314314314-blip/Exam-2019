@@ -4,7 +4,9 @@
 <script>
 (()=>{
 const ADMIN=true, real=window.fetch.bind(window);
-let creds=null, key=sessionStorage.getItem('wgss_staff_key')||'', asked=false;
+let creds=null, key='', asked=false;
+if(ADMIN){key=localStorage.getItem('wgss_auto_key')||'';
+ if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');localStorage.setItem('wgss_auto_key',key)}}
 const school=u=>typeof DEFAULT_GMAIL_SYNC_URL==='string'&&[DEFAULT_GMAIL_SYNC_URL,localStorage.getItem('wgss_trusted_url')||''].some(x=>x&&String(u).split('?')[0]===x.split('?')[0]);
 const student=()=>{const u=document.getElementById('loginUser')?.value.trim(),p=document.getElementById('loginPass')?.value.trim();if(u&&p)creds={u,p};return window.wgssCreds||creds};
 const send=(url,body)=>real(url,{signal:AbortSignal.timeout?.(30000),method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
@@ -18,11 +20,11 @@ window.fetch=async(url,o={})=>{
  if(ADMIN){const read=async()=>{try{return await r.clone().json()}catch(e){why('Google sent an error page instead of data (status '+r.status+'). In Apps Script, run a function once to approve permissions, then deploy a New version.');throw e}};
   const j=await read();
   if(j.partial||j.error==='auth'){
-   if(used===key&&!asked){asked=true;key=(prompt('Staff cloud key (ADMIN_KEY)')||'').trim();sessionStorage.setItem('wgss_staff_key',key)}
+   if(used===key&&!asked){asked=true;key=(prompt('This computer is new to the cloud. Paste the ADMIN_KEY value from Script properties, or delete ADMIN_KEY there and press Cancel.')||key).trim();localStorage.setItem('wgss_auto_key',key)}
    if(used!==key){used=key;r=await go()} // also retries requests that left before the key was typed
   }
   const k=await read();
-  if(k.partial||k.error==='auth'){sessionStorage.removeItem('wgss_staff_key');asked=false;why('The staff key was not accepted. It must be exactly the same as ADMIN_KEY in Script properties.');return new Response('{"ok":false,"error":"auth"}')}
+  if(k.partial||k.error==='auth'){asked=false;why('The cloud is linked to another key. Delete ADMIN_KEY in Script properties, then press Push again.');return new Response('{"ok":false,"error":"auth"}')}
   if(!k.ok)why(k.error||'Unknown error')}
  else if(body.action==='load'){const j=await r.clone().json();if(j.payload&&j.payload.students)localStorage.setItem('wgss_partial','1')}
  return r;
