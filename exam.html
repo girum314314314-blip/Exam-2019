@@ -670,7 +670,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
 </div>
 
 <script>
-const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbwzEEaVxirdDrzMpKcFUYqahSlIi6MKWH9NpbgxwpuRRVQmsMKPSZm1UpKYsPvbyYdO1Q/exec";
+const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbw4DpvmHKCyugmbF22Ai8bqHgUY1XuuJs-xnKptyMe6A1tdlPeuTNjANB--LWQ3FYwXXg/exec";
 const WGSS_INTERNAL_SECRET = "WGSS_2019_WOLKITE_SECURE_EXAM_PORTAL_KEY_#948271";
 
 let allowUnload = false, examActiveLock = false, pendingReentryContext = null;
@@ -736,9 +736,8 @@ function restoreStudentPhotosToDB(photoMap) {
 function pullExamDataFromCloud(manual) {
     const url = getExamCloudUrl(); const st = document.getElementById("examCloudStatus");
     return fetch(url + (url.includes("?")?"&":"?") + "action=load").then(r=>r.json()).then(async d => {
-        const rawPayload = (d && (d.payload || d.data)) || null;
-        if (!d || !d.ok || !rawPayload) return false;
-        const data = rawPayload;
+        if (!d || !d.ok || !d.payload) return false;
+        const data = d.payload;
         if (data.students) localStorage.setItem("wgss_students", JSON.stringify(data.students));
         if (data.questions) localStorage.setItem("wgss_questions", JSON.stringify(data.questions));
         if (data.worksheets) localStorage.setItem("wgss_worksheets", JSON.stringify(data.worksheets));
@@ -953,59 +952,10 @@ function loadStudentPhoto(id) {
         r.onerror = () => res(null);
     });
 }
-function shuffleArraySeeded(arr, seedStr) {
-    const copy = arr.slice();
-    let h = 2166136261 >>> 0;
-    const s = String(seedStr || Math.random());
-    for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 16777619) >>> 0;
-    }
-    function rand() {
-        h = (Math.imul(1664525, h) + 1013904223) >>> 0;
-        return h / 4294967296;
-    }
-    for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(rand() * (i + 1));
-        const tmp = copy[i];
-        copy[i] = copy[j];
-        copy[j] = tmp;
-    }
-    return copy;
-}
-function getDeviceFingerprintSeed() {
-    let devId = localStorage.getItem("wgss_device_id");
-    if (!devId) {
-        devId = "DEV_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
-        localStorage.setItem("wgss_device_id", devId);
-    }
-    return devId;
-}
 function buildExamQuestions() {
     const stuGroup = currentStudent.group || "ALL", schedSet = String(activeSchedule.testSet || "ALL").toUpperCase();
     const pool = questions.filter(q => String(q.grade) === String(activeSchedule.grade) && q.subject === activeSchedule.subject && (stuGroup==="ALL"?(q.group||"ALL")==="ALL":(q.group||"ALL")==="ALL"||q.group===stuGroup) && (schedSet==="ALL"||String(q.testSet||"ALL").toUpperCase()===schedSet));
-    const baseSeed = `${currentStudent.username}__${activeSchedule.id}__${getDeviceFingerprintSeed()}__${Date.now()}`;
-    const shuffledQs = shuffleArraySeeded(pool, baseSeed);
-    examQuestions = shuffledQs.map((q, idx) => {
-        const cloned = Object.assign({}, q);
-        if (cloned.type === "MC") {
-            const origKeys = ["A", "B", "C", "D"];
-            const optSeed = `${baseSeed}__Q${idx}__${(cloned.question || "").slice(0, 24)}`;
-            const perm = shuffleArraySeeded(origKeys, optSeed);
-            const origTexts = { A: cloned.A || "", B: cloned.B || "", C: cloned.C || "", D: cloned.D || "" };
-            const origCorrect = String(cloned.correct || "").toUpperCase();
-            let newCorrect = origCorrect;
-            origKeys.forEach((displayKey, pos) => {
-                const srcKey = perm[pos];
-                cloned[displayKey] = origTexts[srcKey];
-                if (srcKey === origCorrect) newCorrect = displayKey;
-            });
-            cloned.correct = newCorrect;
-            cloned._optionMap = { A: perm[0], B: perm[1], C: perm[2], D: perm[3] };
-            cloned._origCorrect = origCorrect;
-        }
-        return cloned;
-    });
+    examQuestions = pool.sort(() => Math.random() - 0.5);
 }
 function saveExamState(reason) {
     if (!currentStudent || !activeSchedule || !examQuestions.length) return;
