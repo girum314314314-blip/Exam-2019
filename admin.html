@@ -5,7 +5,7 @@
 (()=>{
 const ADMIN=true, real=window.fetch.bind(window);
 let creds=null, key=sessionStorage.getItem('wgss_staff_key')||'', asked=false;
-const school=u=>typeof DEFAULT_GMAIL_SYNC_URL==='string'&&String(u).split('?')[0]===DEFAULT_GMAIL_SYNC_URL.split('?')[0];
+const school=u=>typeof DEFAULT_GMAIL_SYNC_URL==='string'&&[DEFAULT_GMAIL_SYNC_URL,localStorage.getItem('wgss_trusted_url')||''].some(x=>x&&String(u).split('?')[0]===x.split('?')[0]);
 const student=()=>{const u=document.getElementById('loginUser')?.value.trim(),p=document.getElementById('loginPass')?.value.trim();if(u&&p)creds={u,p};return window.wgssCreds||creds};
 const send=(url,body)=>real(url,{signal:AbortSignal.timeout?.(30000),method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
 window.fetch=async(url,o={})=>{
@@ -3727,6 +3727,10 @@ function loadAll() {
 <script>
 (()=>{
 const ADMIN=true;
+/* A browser may still hold an old cloud address. Use the address written in the page, unless an admin saved another one here. */
+const want=localStorage.getItem('wgss_trusted_url')||DEFAULT_GMAIL_SYNC_URL;
+localStorage.setItem('wgss_gmail_sync_url',want);
+if(ADMIN){const keep=window.saveGmailSyncSettings;if(keep)window.saveGmailSyncSettings=(...a)=>{const r=keep(...a),u=(localStorage.getItem('wgss_gmail_sync_url')||'').trim();if(u)localStorage.setItem('wgss_trusted_url',u);return r}}
 if(ADMIN){
  /* This browser holds one student's copy: get the full data back before anything is saved. */
  if(localStorage.getItem('wgss_partial')){const push=window.pushToGmailStorage;window.pushToGmailStorage=async()=>{};
