@@ -1798,5 +1798,57 @@ const submitWs=window.submitWorksheetAnswers;
 window.submitWorksheetAnswers=e=>{const k=wsCurrentStudent&&draftKey();submitWs(e);if(k)localStorage.setItem(k,JSON.stringify({done:true,lastSavedAt:Date.now()}));beat()};
 setInterval(()=>{const v=document.getElementById('wsWorkspaceView');if(auth&&v&&!v.classList.contains('hidden'))window.saveCurrentWsAnswer()},5000);
 })();</script>
+<style id="wgss-guard-css">
+#wgMark{position:fixed;inset:0;z-index:99997;pointer-events:none;display:none;flex-wrap:wrap;align-content:space-around;justify-content:space-around;overflow:hidden}
+#wgMark span{transform:rotate(-28deg);font:700 14px system-ui;color:rgba(120,0,0,.17);padding:34px 12px;white-space:nowrap}
+.wg-guard #wgMark{display:flex}
+.wg-guard #examSection,.wg-guard #worksheetHubSection{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.wg-guard.wg-hide #examSection,.wg-guard.wg-hide #worksheetHubSection,.wg-guard.wg-hide #flagPanel{filter:blur(22px)}
+@media print{.wg-guard body{display:none!important}}
+</style>
+<script id="wgss-guard-js">
+(()=>{
+const root=document.documentElement,mark=document.createElement('div');mark.id='wgMark';document.body.append(mark);
+let until=0,away=false;
+const shown=id=>{const e=document.getElementById(id);return e&&!e.classList.contains('hidden')};
+const allowed=(key,item)=>{try{return !!JSON.parse(localStorage.getItem(key)||'[]').find(x=>x.id===item.id)?.allowShots}catch(e){return false}};
+function guarded(){
+ if(shown('examSection'))return !(activeSchedule&&allowed('wgss_exam_schedules',activeSchedule));
+ if(shown('worksheetHubSection')&&shown('wsWorkspaceView'))return !(wsSelectedWorksheet&&allowed('wgss_worksheets',wsSelectedWorksheet));
+ return false}
+function update(){
+ const on=guarded();root.classList.toggle('wg-guard',on);root.classList.toggle('wg-hide',on&&(away||Date.now()<until));
+ if(!on)return;
+ const who=(shown('examSection')?document.getElementById('profileInfo'):document.getElementById('wsStudentMeta'))?.textContent.trim()||'WGSS';
+ const text=who.slice(0,60)+' • '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+ if(mark.dataset.t!==text){mark.dataset.t=text;mark.replaceChildren(...Array.from({length:24},()=>Object.assign(document.createElement('span'),{textContent:text})))}}
+addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement?.tagName!=='IFRAME'){away=true;update()}},0)});
+addEventListener('focus',()=>{away=false;update()});
+document.addEventListener('visibilitychange',()=>{away=document.hidden;update()});
+addEventListener('pointerdown',()=>{away=false;update()},true);
+const key=e=>{if(!guarded())return;const k=(e.key||'').toLowerCase();
+ if(k==='printscreen'||(e.metaKey&&e.shiftKey)||((e.ctrlKey||e.metaKey)&&(k==='p'||k==='s'))){e.preventDefault();until=Date.now()+4000;update();if(k==='printscreen')navigator.clipboard?.writeText('').catch(()=>{})}};
+addEventListener('keydown',key,true);addEventListener('keyup',key,true);
+['copy','cut','contextmenu','dragstart'].forEach(t=>document.addEventListener(t,e=>{if(guarded())e.preventDefault()},true));
+setInterval(update,500);
+})();
+</script>
+<div id="wgOffline" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:99996;font:600 12px system-ui;padding:4px 10px;border-radius:0 0 8px 8px;background:#e2e8f0;color:#0f172a;text-align:center;max-width:92vw;pointer-events:none"></div>
+<script id="wgss-offline-status">
+(()=>{
+const box=document.getElementById('wgOffline'),get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+let saved=false;
+navigator.storage?.persist?.().catch(()=>{});
+async function update(){
+ try{saved=!!(window.caches&&await caches.match('exam.html',{ignoreSearch:true}))}catch(e){}
+ const u=document.getElementById('loginUser')?.value.trim(),known=!!(u&&get('wgss_offline_users',{})[u]),login=!document.getElementById('loginSection').classList.contains('hidden');
+ let t=navigator.onLine?'Online':'Offline: your work is kept on this device';
+ if(login&&u)t+=saved&&known?' • Ready for offline use':' • Not ready offline: sign in once with internet'+(saved?'':', then reload');
+ const waiting=get('wgss_outbox',[]).length;
+ if(waiting)t+=' • '+waiting+' waiting to send. Keep or reopen this page with internet';
+ box.textContent=t}
+addEventListener('online',update);addEventListener('offline',update);setInterval(update,2000);update();
+})();
+</script>
 </body>
 </html>

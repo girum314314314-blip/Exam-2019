@@ -1173,7 +1173,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
 </div>
 
 <script>
-const DEFAULT_ADMIN_PASSWORD = "@Girum1065";
+
 const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbx1_JfQ4FlagIUHU62hy3H2qUxOwMlFoBgWfq5qejDbnpDZ-zvKqDzZR7TMvYuASWz24Q/exec";
 const WGSS_INTERNAL_SECRET = "WGSS_2019_WOLKITE_SECURE_EXAM_PORTAL_KEY_#948271";
 
@@ -1189,7 +1189,7 @@ let worksheets = [], editingWorksheetId = null, wsDraftQuestions = [], editingWs
 let groupExercises = [], editingGroupId = null, grpDraftMembers = [];
 let adminWholeChartInst = null, adminStudentChartInst = null;
 
-function getAdminPassword() { return localStorage.getItem("wgss_admin_password") || DEFAULT_ADMIN_PASSWORD; }
+function getAdminPassword() { return localStorage.getItem("wgss_admin_password") || ""; }
 function setAdminPassword(pw) { localStorage.setItem("wgss_admin_password", pw); }
 function setStatus(id, msg, isError) { const el = document.getElementById(id); if (!el) return; el.style.color = isError ? "red" : "green"; el.textContent = msg || ""; }
 
@@ -1420,7 +1420,7 @@ setInterval(() => { if (!document.getElementById("app").classList.contains("hidd
 
 function loadAdmins() {
     admins = JSON.parse(localStorage.getItem("wgss_admins") || "[]");
-    if (!admins.length) { admins = [{ id: "ADM_1", username: "admin", password: getAdminPassword(), name: "Super Admin", active: true }]; localStorage.setItem("wgss_admins", JSON.stringify(admins)); }
+    if (!admins.length && getAdminPassword()) { admins = [{ id: "ADM_1", username: "admin", password: getAdminPassword(), name: "Super Admin", active: true }]; localStorage.setItem("wgss_admins", JSON.stringify(admins)); }
 }
 function saveAdmins() { localStorage.setItem("wgss_admins", JSON.stringify(admins)); scheduleGmailSync(); }
 function renderAdmins() {
@@ -1428,7 +1428,7 @@ function renderAdmins() {
     const tbody = document.querySelector("#adminsTable tbody"); if (!tbody) return; tbody.innerHTML = "";
     admins.forEach((a, i) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${a.username}</td><td>${a.password}</td><td>${a.name}</td><td>${a.active ? '<span class="badge active">Active</span>' : '<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editAdminAccount('${a.id}')">Edit</button><button type="button" class="danger" onclick="deleteAdminAccount('${a.id}')">Delete</button></td>`;
+        tr.innerHTML = `<td>${i+1}</td><td>${a.username}</td><td>${wgssPw(a.password)}</td><td>${a.name}</td><td>${a.active ? '<span class="badge active">Active</span>' : '<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editAdminAccount('${a.id}')">Edit</button><button type="button" class="danger" onclick="deleteAdminAccount('${a.id}')">Delete</button></td>`;
         tbody.appendChild(tr);
     });
 }
@@ -1459,6 +1459,11 @@ async function adminLogin() {
     err.style.color = "red"; err.textContent = "";
     if (role === "admin") {
         loadAdmins();
+        if (!admins.length) { await pullFromGmailStorage(true); loadAdmins(); }
+        if (!admins.length) {
+            if (pw.length < 8 || !confirm("No admin account found. If your school already has cloud data, press Cancel and check the internet and ADMIN_KEY. Press OK to create the admin account with this password.")) { err.textContent = "No admin account on this device. For a new school, type a password of 8 or more characters."; return; }
+            setAdminPassword(pw); loadAdmins();
+        }
         const uname = (document.getElementById("adminLoginUser").value || "admin").trim();
         const adm = admins.find(a => a.username === uname && a.password === pw);
         if (!adm || !adm.active) { err.textContent = "Invalid or inactive admin credentials."; return; }
@@ -1611,7 +1616,7 @@ function renderStudents() {
     });
     const container = document.getElementById("studentsGroupedContainer");
     const buildTableHtml = list => `<table style="margin-top:4px;"><thead><tr><th>#</th><th>Username</th><th>Password</th><th>Name</th><th>Grade</th><th>Sec</th><th>Group</th><th>Status</th><th>Actions</th></tr></thead><tbody>` +
-        list.map((s, i) => `<tr id="stu_row_${s.id}"><td>${i+1}</td><td>${s.username}</td><td>${s.password}</td><td><img id="stu_img_${s.id}" src="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px;display:none;">${s.first} ${s.father} ${s.grand||""}</td><td>${s.grade}</td><td>${s.section}</td><td>${s.group||"ALL"}</td><td>${s.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editStudent('${s.id}')">Edit</button><button type="button" class="danger" onclick="deleteStudent('${s.id}')">Delete</button></td></tr>`).join("") + `</tbody></table>`;
+        list.map((s, i) => `<tr id="stu_row_${s.id}"><td>${i+1}</td><td>${s.username}</td><td>${wgssPw(s.password)}</td><td><img id="stu_img_${s.id}" src="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px;display:none;">${s.first} ${s.father} ${s.grand||""}</td><td>${s.grade}</td><td>${s.section}</td><td>${s.group||"ALL"}</td><td>${s.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editStudent('${s.id}')">Edit</button><button type="button" class="danger" onclick="deleteStudent('${s.id}')">Delete</button></td></tr>`).join("") + `</tbody></table>`;
     if (groupByGrade) {
         const grades = ["9","10","11","12"];
         container.innerHTML = grades.map(g => {
@@ -1674,7 +1679,7 @@ function renderTeachers() {
     const tbody = document.querySelector("#teachersTable tbody"); if (!tbody) return; tbody.innerHTML = "";
     teachers.forEach((t, i) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${i+1}</td><td>${t.username}</td><td>${t.password}</td><td><img id="tch_img_${t.id}" src="" style="width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:4px;display:none;">${t.name}</td><td>${t.email||"-"}</td><td>${t.subject}</td><td>${t.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editTeacher('${t.id}')">Edit</button><button type="button" class="danger" onclick="deleteTeacher('${t.id}')">Delete</button></td>`;
+        tr.innerHTML = `<td>${i+1}</td><td>${t.username}</td><td>${wgssPw(t.password)}</td><td><img id="tch_img_${t.id}" src="" style="width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:4px;display:none;">${t.name}</td><td>${t.email||"-"}</td><td>${t.subject}</td><td>${t.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editTeacher('${t.id}')">Edit</button><button type="button" class="danger" onclick="deleteTeacher('${t.id}')">Delete</button></td>`;
         tbody.appendChild(tr);
         if (t.photoId) loadPhotoFromDB(t.photoId).then(d => { const img = document.getElementById("tch_img_" + t.id); if (img && d) { img.src = d; img.style.display = "inline-block"; } });
     });
@@ -2658,7 +2663,7 @@ function sendToTelegramBot() {
         .then(r=>r.json()).then(d=>setStatus("announceStatus", d.ok?"Sent!":"Failed", !d.ok));
 }
 function announceFilteredResultsToTelegram(mode) { const res = getFilteredResults(false); openAnnounceModal("Results", mode, "ALL", "ALL", "Summary", `${res.length} records`); }
-function changeAdminPassword() { const cur = document.getElementById("curAdminPw").value, nw = document.getElementById("newAdminPw").value, conf = document.getElementById("confirmAdminPw").value; if (cur !== getAdminPassword() || nw.length < 4 || nw !== conf) { setStatus("adminPwStatus", "Check password inputs.", true); return; } setAdminPassword(nw); setStatus("adminPwStatus", "Updated.", false); }
+function changeAdminPassword() { const cur = document.getElementById("curAdminPw").value, nw = document.getElementById("newAdminPw").value, conf = document.getElementById("confirmAdminPw").value; const me = currentAdmin && admins.find(a => a.id === currentAdmin.id); if (!me || cur !== me.password || nw.length < 8 || nw !== conf) { setStatus("adminPwStatus", "Check password inputs.", true); return; } me.password = nw; currentAdmin = me; if (me.username === "admin") setAdminPassword(nw); saveAdmins(); renderAdmins(); setStatus("adminPwStatus", "Updated.", false); }
 function populatePwResetUsers() { const t = document.getElementById("pwResetType").value, sel = document.getElementById("pwResetUser"); sel.innerHTML=""; (t==="teacher"?teachers:students).forEach(u=>{const o=document.createElement("option");o.value=u.id;o.textContent=`${u.username} - ${u.name||u.first}`;sel.appendChild(o);}); }
 function applyQuickPasswordReset() { const t = document.getElementById("pwResetType").value, id = document.getElementById("pwResetUser").value, pw = document.getElementById("pwResetNewValue").value.trim(); if (!id||!pw) return; if (t==="teacher") { const x = teachers.find(u=>u.id===id); if(x) x.password=pw; saveTeachers(); renderTeachers(); } else { const x = students.find(u=>u.id===id); if(x) x.password=pw; saveStudents(); renderStudents(); } setStatus("quickPwStatus", "Updated.", false); }
 function exportSystemData() { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ students, teachers, subjects, questions, worksheets, groupExercises, markSettings, examSchedules, results: JSON.parse(localStorage.getItem("wgss_results")||"[]") }, null, 2)], { type:"application/json" })); a.download="wgss_backup.json"; a.click(); }
@@ -2906,7 +2911,7 @@ function loadAll() {
     logs.unshift({
       id: "AUD_" + Date.now() + "_" + Math.random().toString(36).slice(2,6),
       page: IS_ADMIN ? "admin" : "exam",
-      actor: (window.currentStudent && currentStudent.username) || (window.currentTeacher && currentTeacher.username) || (window.currentAdmin && currentAdmin.username) || "system",
+      actor: (window.currentStudent && currentStudent.username) || (window.currentTeacher && currentTeacher.username) || (currentAdmin && currentAdmin.username) || "system",
       action,
       details: String(details || ""),
       at: new Date().toLocaleString()
@@ -3451,9 +3456,9 @@ function loadAll() {
 
   function recordScanLog(code, stu) {
     const logs = readLS(SCAN_LOG_KEY, []);
-    const actor = (window.currentTeacher && currentTeacher.username) ||
-                  (window.currentAdmin && currentAdmin.username) ||
-                  (window.currentRole || "staff");
+    const actor = (currentTeacher && currentTeacher.username) ||
+                  (currentAdmin && currentAdmin.username) ||
+                  "not logged in";
     logs.unshift({
       id: "BC_" + Date.now(),
       code: String(code || ""),
@@ -3477,17 +3482,57 @@ function loadAll() {
       <div style="padding:3px 0;border-bottom:1px solid #e2e8f0;">
         <b>${esc(l.found ? l.name : l.code)}</b>
         ${l.found ? `(${esc(l.username)})` : `<span style="color:#dc2626;">[Not Found]</span>`}
-        — <small>${esc(l.at)} • ${esc(l.mode)}</small>
+        — <small>${esc(l.at)} • ${esc(l.mode)} • by ${esc(l.by)}</small>
       </div>
     `).join("");
   }
 
-  function showScanResult(code) {
+  window.wgssPw = v => `<span data-p="${esc(v)}">••••••</span> <button type="button" class="secondary" style="font-size:11px;padding:2px 6px;" onclick="const t=this.previousElementSibling,h=this.textContent==='Show';t.textContent=h?t.dataset.p:'••••••';this.textContent=h?'Hide':'Show'">Show</button>`;
+
+  function examStatus(stu) {
+    const no = why => `<span style="color:#b91c1c;">Not allowed: ${why}</span>`;
+    if (!stu.active) return no("account inactive");
+    if (localStorage.getItem("wgss_exam_master_enabled") === "false") return no("exams are paused");
+    const now = Date.now();
+    const open = readLS("wgss_exam_schedules", []).filter(c => c.active &&
+      (c.scheduleMode !== "window" || ((!c.startAt || now >= new Date(c.startAt)) && (!c.endAt || now <= new Date(c.endAt)))) &&
+      String(c.grade) === String(stu.grade) && (!c.section || c.section === "ALL" || c.section.toUpperCase() === String(stu.section || "").toUpperCase()));
+    if (!open.length) return no("no exam is open for this class now");
+    const done = readLS("wgss_results", []);
+    const left = open.filter(c => !done.some(x => x.username === stu.username && (c.id && x.scheduleId ? x.scheduleId === c.id : x.subject === c.subject)));
+    if (!left.length) return no("already submitted");
+    return `<span style="color:#15803d;">Allowed: ${left.map(c => esc(c.title + " (" + c.subject + ")")).join(", ")}</span>`;
+  }
+
+  window.wgssBcResetPassword = function(id) {
+    if (!currentAdmin) return;
+    if (!navigator.onLine) return alert("Connect to the internet first, or the cloud copy could bring the old password back.");
+    const list = readLS("wgss_students", []), x = list.find(u => u.id === id);
+    if (!x || !confirm("Create a new password for " + x.username + "?")) return;
+    x.password = generatePassword(); x.updatedAt = Date.now();
+    students = list; saveStudents(); renderStudents();
+    showScanResult(x.username, true);
+    const n = document.getElementById("wgssBcStatus");
+    if (n) n.textContent = "New password created. Tap Show, and let it sync before the student signs in.";
+  };
+
+  let lastCode = "", lastAt = 0;
+  function cameraScan(val) {
+    const now = Date.now(), same = val === lastCode && now - lastAt < 3000;
+    lastCode = val; lastAt = now;
+    if (!same) showScanResult(val);
+  }
+
+  function showScanResult(code, again) {
     const clean = String(code || "").trim();
     const box = document.getElementById("wgssBcResultBox");
     if (!box || !clean) return;
     const stu = lookupStudentByCode(clean);
-    recordScanLog(clean, stu);
+    if (!again) recordScanLog(clean, stu);
+    const isAdmin = !!currentAdmin, isStaff = isAdmin || !!currentTeacher;
+    let attend = "";
+    if (stu && isStaff && !again && document.getElementById("wgssBcAttend")?.checked)
+      attend = stu.active ? window.wgssMarkPresent(stu.username) : "Not marked: account inactive";
 
     if (!stu) {
       box.innerHTML = `
@@ -3507,11 +3552,14 @@ function loadAll() {
         <div style="flex:1;min-width:190px;font-size:13px;line-height:1.5;">
           <div style="font-size:15px;font-weight:800;color:#14532d;">${esc(stu.first || "")} ${esc(stu.father || "")} ${esc(stu.grand || "")}</div>
           <div>Username / ID: <b>${esc(stu.username || stu.id)}</b></div>
+          ${isAdmin ? `<div>Password: ${wgssPw(stu.password)}</div>` : ""}
           <div>Grade: <b>${esc(stu.grade || "-")}</b> | Section: <b>${esc(stu.section || "-")}</b> | Group: <b>${esc(stu.group || "ALL")}</b></div>
           <div>Status: <b>${stu.active ? "Active" : "Inactive"}</b> | Phone: ${esc(stu.phone || "-")}</div>
+          ${isStaff ? `<div>Exam check-in: <b>${examStatus(stu)}</b></div>` : ""}
+          ${attend ? `<div>Attendance: <b>${esc(attend)}</b></div>` : ""}
           <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" onclick="wgssBcJumpToResults('${esc(stu.username)}')">View Results</button>
-            ${window.currentRole === "admin" ? `<button type="button" class="secondary" onclick="wgssBcEditStudent('${esc(stu.id)}')">Edit Student</button>` : ""}
+            ${isAdmin ? `<button type="button" class="secondary" onclick="wgssBcResetPassword('${esc(stu.id)}')">Reset Password</button> <button type="button" class="secondary" onclick="wgssBcEditStudent('${esc(stu.id)}')">Edit Student</button>` : ""}
           </div>
         </div>
       </div>
@@ -3545,6 +3593,7 @@ function loadAll() {
   };
 
   window.closeWgssBarcodeScanner = function() {
+    lastCode = "";
     stopBarcodeCamera();
     const modal = document.getElementById("wgssBarcodeScannerModal");
     if (modal) modal.remove();
@@ -3579,7 +3628,7 @@ function loadAll() {
             if (codes && codes.length && codes[0].rawValue) {
               const val = codes[0].rawValue.trim();
               if (status) status.textContent = "Detected: " + val;
-              showScanResult(val);
+              cameraScan(val);
             }
           } catch (_) {}
         }, 400);
@@ -3601,7 +3650,7 @@ function loadAll() {
             const val = String(decodedText || "").trim();
             if (val) {
               if (status) status.textContent = "Detected: " + val;
-              showScanResult(val);
+              cameraScan(val);
             }
           },
           () => {}
@@ -3665,6 +3714,7 @@ function loadAll() {
           <button type="button" class="secondary" onclick="document.getElementById('wgssBcFileInput').click()">Upload ID Photo</button>
           <input type="file" id="wgssBcFileInput" accept="image/*" style="display:none;" onchange="wgssBcScanUploadedImage(event)">
         </div>
+        <label style="display:block;font-size:12px;margin-bottom:6px;"><input type="checkbox" id="wgssBcAttend" checked> Mark present for today when scanned</label>
         <div id="wgssBcStatus" style="font-size:12px;color:#334155;margin-bottom:8px;">Ready. Point camera, use USB barcode scanner, or enter username.</div>
         <div style="display:flex;gap:6px;">
           <input type="text" id="wgssBcManualInput" placeholder="Scan with USB reader or type e.g. wk/10A/19/2019" style="flex:1;"
@@ -3818,6 +3868,10 @@ function classPicker(onchange){
  return()=>stu().filter(x=>(!g.value||String(x.grade)===g.value)&&(!s.value||String(x.section)===s.value)).sort((a,b)=>name(a).localeCompare(name(b)));
 }
 
+window.wgssMarkPresent=u=>{const d=data(),day=d.att[today()]||={},had=day[u];
+ if(had&&had!=='A')return 'Already marked '+({P:'present',L:'late',E:'excused'}[had]||had);
+ day[u]='P';const was=isAdmin;isAdmin=true;put(d);isAdmin=was;return 'Marked present today'};
+
 function attendance(){
  const date=el('input');date.type='date';date.value=today();add(date);
  const list=el('div'),pick=classPicker(()=>draw());
@@ -3905,6 +3959,27 @@ if(!ADMIN){const am={'Student Login':'የተማሪ መግቢያ','Username':'የ
   const w=document.createTreeWalker(document.body,4);let n;while(n=w.nextNode()){const k=n.nodeValue.trim();if(map[k])n.nodeValue=n.nodeValue.replace(k,map[k])}l.textContent=on?'English':'አማርኛ'});
  l.style.cssText='position:fixed;right:12px;bottom:12px;z-index:99998;padding:10px';document.body.append(l)}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+<script id="wgss-shot-permission">
+(()=>{
+const boxes={exam:['page-exam','Exam sessions'],ws:['page-worksheets','Worksheets']};
+function draw(){
+ if(!currentAdmin&&!currentTeacher)return;
+ for(const [kind,[page,label]] of Object.entries(boxes)){
+  const host=document.getElementById(page);if(!host||host.classList.contains('hidden'))continue;
+  const list=(kind==='exam'?examSchedules:worksheets).filter(x=>!currentTeacher||x.subject===currentTeacher.subject);
+  const sig=JSON.stringify(list.map(x=>[x.id,x.title,x.grade,x.section,!!x.allowShots]));
+  let box=document.getElementById('wgShot_'+kind);
+  if(box&&box.dataset.sig===sig)continue;
+  if(!box){box=document.createElement('div');box.id='wgShot_'+kind;box.style.cssText='border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin:8px 0;background:#fff;color:#0f172a;font-size:13px';host.prepend(box)}
+  box.dataset.sig=sig;
+  const head=document.createElement('b');head.textContent='Screenshot permission: '+label+' (tick to allow)';box.replaceChildren(head);
+  if(!list.length)box.append(document.createElement('br'),'Nothing created yet.');
+  list.forEach(x=>{const row=document.createElement('label'),c=document.createElement('input');row.style.cssText='display:block;margin-top:6px';c.type='checkbox';c.checked=!!x.allowShots;c.style.width='auto';
+   c.onchange=()=>{const now=(kind==='exam'?examSchedules:worksheets).find(y=>y.id===x.id);if(!now)return;now.allowShots=c.checked;kind==='exam'?saveExamSchedules():saveWorksheetsStorage()};
+   row.append(c,` ${x.title} (${x.subject}, Grade ${x.grade} ${x.section||''})`);box.append(row)})}}
+setInterval(draw,1000);
 })();
 </script>
 </body>
