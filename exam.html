@@ -1850,5 +1850,20 @@ async function update(){
 addEventListener('online',update);addEventListener('offline',update);setInterval(update,2000);update();
 })();
 </script>
+<script id="wgss-no-questions">
+(()=>{const start=window.startExam;
+window.startExam=function(){
+ const sc=activeSchedule,stu=currentStudent;
+ if(!(savedState&&savedState.questions&&savedState.questions.length)){
+  const bySubject=questions.filter(q=>String(q.grade)===String(sc.grade)&&q.subject===sc.subject);
+  const set=String(sc.testSet||'ALL').toUpperCase(),bySet=bySubject.filter(q=>set==='ALL'||String(q.testSet||'ALL').toUpperCase()===set);
+  const group=stu.group||'ALL',ready=bySet.filter(q=>(q.group||'ALL')==='ALL'||(group!=='ALL'&&q.group===group));
+  if(!ready.length){
+   const why=!bySubject.length?'there are no Grade '+sc.grade+' '+sc.subject+' questions':!bySet.length?'no question has test set "'+sc.testSet+'"':'the questions are for another exam group (student group: '+group+')';
+   const err=document.getElementById('loginError');err.style.color='red';err.textContent='This exam has no questions for you: '+why+'. Tell your teacher.';return}
+ }
+ return start.apply(this,arguments)};
+})();
+</script>
 </body>
 </html>
