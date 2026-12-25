@@ -1743,22 +1743,62 @@ function editQuestion(idx) { const q = questions[idx]; if (!q) return; editingQu
 function deleteQuestion(idx) { if (!confirm("Delete?")) return; questions.splice(idx, 1); saveQuestions(); renderQuestions(); }
 function clearQuestionForm() { editingQuestionId = null; document.getElementById("qText").value = ""; document.getElementById("qCorrect").value = ""; ["qA","qB","qC","qD"].forEach(id => document.getElementById(id).value = ""); clearQuestionImage(); }
 function importQuestionsWord(ev) { const f = ev.target.files[0]; if (!f || typeof mammoth === "undefined") return; const r = new FileReader(); r.onload = e => mammoth.extractRawText({ arrayBuffer: e.target.result }).then(x => document.getElementById("extractedTextBox").value = x.value); r.readAsArrayBuffer(f); }
-function importQuestionsPDF(ev) { const f = ev.target.files[0]; if (!f || typeof pdfjsLib === "undefined") return; const r = new FileReader(); r.onload = async e => { const pdf = await pdfjsLib.getDocument({ data: e.target.result }).promise; let t = ""; for (let i=1;i<=pdf.numPages;i++){ const p = await pdf.getPage(i); const c = await p.getTextContent(); t += c.items.map(s=>s.str).join(" ")+"\n"; } document.getElementById("extractedTextBox").value = t; }; r.readAsArrayBuffer(f); }
+function importQuestionsPDF(ev) { const f = ev.target.files[0]; if (!f || typeof pdfjsLib === "undefined") return; const r = new FileReader(); r.onload = async e => { const pdf = await pdfjsLib.getDocument({ data: e.target.result }).promise; let t = ""; for (let i=1;i<=pdf.numPages;i++){ const p = await pdf.getPage(i); const c = await p.getTextContent(); t += c.items.map(s=>s.str+(s.hasEOL?"\n":" ")).join("")+"\n"; } document.getElementById("extractedTextBox").value = t; }; r.readAsArrayBuffer(f); }
 function importQuestionsImage(ev) { const f = ev.target.files[0]; if (f) runOCR(f); }
 function openCamera() { document.getElementById("cameraBox").classList.remove("hidden"); navigator.mediaDevices.getUserMedia({ video: { facingMode:"environment" } }).then(s => { cameraStream = s; document.getElementById("cameraVideo").srcObject = s; }); }
 function captureFromCamera() { const v = document.getElementById("cameraVideo"), c = document.getElementById("cameraCanvas"); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext("2d").drawImage(v,0,0); c.toBlob(b => { runOCR(b); closeCamera(); }); }
 function closeCamera() { document.getElementById("cameraBox").classList.add("hidden"); if (cameraStream) { cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; } }
 function runOCR(src) { if (typeof Tesseract === "undefined") return; Tesseract.recognize(src, "eng").then(({ data: { text } }) => document.getElementById("extractedTextBox").value = text); }
+function wgssReadQuestions(raw) {
+    raw = raw.replace(/\r/g, "");
+    const atLine = /\n(?=[ \t]*Q?\d+[\.\)])/i;
+    let blocks = raw.split(atLine.test(raw) ? atLine : /(?=(?:^|\s)Q?\d+[\.\)]\s)/i).map(b => b.trim()).filter(Boolean);
+    const numbered = blocks.filter(b => /^Q?\d+[\.\)]/i.test(b));
+    if (numbered.length) blocks = numbered;
+    return blocks.map(block => {
+        let ans = "", sol = "";
+        let text = block.split("\n").filter(l => !/^\s*(part|section|instructions?|directions?)\b/i.test(l)).join("\n");
+        text = text.replace(/(?:^|\n)[ \t]*(?:sol(?:ution)?|exp(?:lanation)?)\s*[:=\-]\s*(.+)/i, (m, v) => { sol = v.trim(); return ""; });
+        text = text.replace(/(?:(?:^|\n)[ \t]*(?:ans(?:wer)?|correct(?: answer)?|key)\s*[:=\-]|\s(?:ans|answer)\s*:)\s*(.+)/i, (m, v) => { ans = v.trim(); return ""; });
+        text = text.replace(/^Q?\d+[\.\)]\s*/i, "");
+        const marks = [], re = /(^|\n)[ \t]*(\*?)\(?([A-Da-d])[\)\.\:\-]|(\s)(\*?)\(?([A-Da-d])[\)\.](?=\s)/g;
+        let m;
+        while ((m = re.exec(text))) {
+            const letter = (m[3] || m[6]).toUpperCase();
+            if (letter === "ABCD"[marks.length]) marks.push({ start: m.index, end: re.lastIndex, star: !!(m[2] || m[5]) });
+        }
+        const clean = v => v.replace(/\s+/g, " ").trim(), opts = ["", "", "", ""];
+        let q = clean(text);
+        if (marks.length >= 2) {
+            q = clean(text.slice(0, marks[0].start));
+            marks.forEach((k, i) => {
+                let v = clean(text.slice(k.end, i + 1 < marks.length ? marks[i + 1].start : text.length));
+                if (k.star || /^\*|\*$/.test(v)) { v = v.replace(/^\*\s*|\s*\*$/g, ""); if (!ans) ans = "ABCD"[i]; }
+                opts[i] = v;
+            });
+        }
+        const [A, B, C, D] = opts;
+        const trueFalse = /^true$/i.test(A) && /^false$/i.test(B) && !C;
+        const mc = marks.length >= 2 && !trueFalse;
+        if (trueFalse && /^[ab]\b/i.test(ans)) ans = /^a/i.test(ans) ? "T" : "F";
+        return { q, mc, A: mc ? A : "", B: mc ? B : "", C: mc ? C : "", D: mc ? D : "", ans, sol };
+    }).filter(x => x.q);
+}
 function parseExtractedText() {
     const grade = document.getElementById("qGrade").value, subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("qSubject").value;
     const raw = (document.getElementById("extractedTextBox").value || "").trim(); if (!grade || !subject || !raw) return;
     const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
-    raw.split(/(?=(?:Q?\d+[\.\)]\s))/i).map(b=>b.trim()).filter(Boolean).forEach(block => {
-        const lines = block.split("\n").map(l=>l.trim()).filter(Boolean);
-        const qText = lines[0].replace(/^Q?\d+[\.\)]\s*/i,"").trim();
-        if (!qText || questions.some(q => String(q.grade)===grade && q.subject===subject && q.question.toLowerCase()===qText.toLowerCase())) return;
-        questions.push({ grade, subject, group:"ALL", testSet:"ALL", type:"TF", question:qText, correct:"T", A:"",B:"",C:"",D:"", imageId:null, addedBy });
+    let added = 0, noAnswer = 0;
+    wgssReadQuestions(raw).forEach(p => {
+        if (questions.some(q => String(q.grade)===grade && q.subject===subject && q.question.toLowerCase()===p.q.toLowerCase())) return;
+        const type = p.mc ? "MC" : "TF";
+        const letter = (p.ans.match(/^\(?([A-D])\b/i) || [])[1];
+        const correct = p.mc ? (letter || "A").toUpperCase() : (/^f/i.test(p.ans) ? "F" : "T");
+        if (!p.ans || (p.mc && !letter)) noAnswer++;
+        questions.push({ grade, subject, group:"ALL", testSet:"ALL", type, question:p.q, correct, A:p.A, B:p.B, C:p.C, D:p.D, imageId:null, addedBy });
+        added++;
     });
+    alert("Added " + added + " question(s)." + (noAnswer ? " " + noAnswer + " had no readable answer line: check their correct answer." : ""));
     saveQuestions(); renderQuestions(); document.getElementById("extractedTextBox").value = "";
 }
 function downloadQuestionsCSV() { let csv = "Grade,Subject,Group,TestSet,Type,Question,Correct,A,B,C,D\n"; questions.filter(canTeacherAccessQuestion).forEach(q => csv += [q.grade,q.subject,q.group,q.testSet,q.type,q.question,q.correct,q.A,q.B,q.C,q.D].map(v=>`"${String(v||"").replace(/"/g,'""')}"`).join(",")+"\n"); const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="questions.csv"; a.click(); }
@@ -2172,37 +2212,17 @@ function parseWsExtractedText() {
     }
     const defaultMode = document.getElementById("wsParsedDefaultType")?.value || "AUTO";
     const defaultMax = parseFloat(document.getElementById("wsQMaxMark")?.value || "1") || 1;
-    const blocks = raw.split(/\n(?=(?:Q?\d+[\.\)]\s*))/i).map(b => b.trim()).filter(Boolean);
     let added = 0;
 
-    blocks.forEach(block => {
-        const lines = block.split("\n").map(l => l.trim()).filter(Boolean);
-        if (!lines.length) return;
-        let qText = lines[0].replace(/^Q?\d+[\.\)]\s*/i, "").trim();
-        if (!qText) return;
-
-        let A = "", B = "", C = "", D = "", ans = "", sol = "";
-        lines.slice(1).forEach(line => {
-            const optM = line.match(/^([A-Da-d])[\)\.\:\-]\s*(.+)$/);
-            if (optM) {
-                const k = optM[1].toUpperCase();
-                if (k === "A") A = optM[2].trim();
-                if (k === "B") B = optM[2].trim();
-                if (k === "C") C = optM[2].trim();
-                if (k === "D") D = optM[2].trim();
-                return;
-            }
-            const ansM = line.match(/^(?:ans(?:wer)?|correct|key)\s*[:=\-]\s*(.+)$/i);
-            if (ansM) { ans = ansM[1].trim(); return; }
-            const solM = line.match(/^(?:sol(?:ution)?|exp(?:lanation)?)\s*[:=\-]\s*(.+)$/i);
-            if (solM) { sol = solM[1].trim(); }
-        });
+    wgssReadQuestions(raw).forEach(p => {
+        const qText = p.q, A = p.A, B = p.B, C = p.C, D = p.D, sol = p.sol;
+        let ans = p.ans;
 
         let type = "SHORT";
-        if (defaultMode !== "AUTO") {
-            type = defaultMode;
-        } else if (A || B || C || D) {
+        if (p.mc) {
             type = "MC";
+        } else if (defaultMode !== "AUTO") {
+            type = defaultMode;
         } else if (/^(true|false|t|f)$/i.test(ans) || /\b(true\s*\/\s*false|t\s*\/\s*f)\b/i.test(qText)) {
             type = "TF";
         }
