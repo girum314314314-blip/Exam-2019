@@ -1931,7 +1931,7 @@ const render=window.renderQuestionPage;
 function fit(){
  const box=document.getElementById('questionsContainer'),sec=document.getElementById('examSection');
  if(sec.classList.contains('hidden')||!box.firstElementChild)return;
- const top=document.getElementById('timerBox').parentElement,head=document.querySelector('header');
+ const top=document.getElementById('examHeading').parentElement,head=document.querySelector('header');
  const fixed=head&&/sticky|fixed/.test(getComputedStyle(head).position)?head.offsetHeight:0;
  let s=1;box.style.setProperty('--fit',s);
  /* shrink long questions a little, never below 80% */
@@ -1944,6 +1944,31 @@ window.renderQuestionPage=function(){
  document.querySelectorAll('#questionsContainer img').forEach(i=>i.addEventListener('load',fit));
  return r};
 addEventListener('resize',fit);
+})();
+</script>
+<style id="wgss-big-student-card">
+#wgTopRow{display:flex;gap:14px;align-items:stretch;margin:0 0 8px;clear:both}
+body.exam-has-flags #examSection #wgTopRow{grid-area:profile}
+#examSection #wgTopRow #wgStuCard{flex:1;min-width:0;margin:0;padding:16px 18px;gap:20px}
+#examSection #wgStuCard img{width:120px;height:146px}
+#examSection #wgStuCard dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 18px}
+#examSection #wgStuCard dl>*{display:block}
+#examSection #wgStuCard dt{font-size:12px}
+#examSection #wgStuCard dd{font-size:18px}
+#examSection #wgTopRow #timerBox{margin-left:auto!important;display:flex;align-items:center;font-size:28px;padding:10px 18px!important}
+@media(max-width:900px),(max-height:540px){
+ #wgTopRow{display:contents}
+ #examSection #wgTopRow #timerBox{align-self:flex-end;font-size:18px;padding:6px 12px!important;margin-bottom:6px}
+ #examSection #wgTopRow #wgStuCard{margin-top:8px;padding:12px;gap:12px}
+ #examSection #wgStuCard img{width:80px;height:98px}
+ #examSection #wgStuCard dl{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px 12px}
+ #examSection #wgStuCard dd{font-size:15px}
+}
+</style>
+<script id="wgss-timer-right">
+(()=>{
+const card=document.getElementById('wgStuCard'),row=document.createElement('div');
+row.id='wgTopRow';card.before(row);row.append(card,document.getElementById('timerBox'));
 })();
 </script>
 </body>
