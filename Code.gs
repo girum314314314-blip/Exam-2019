@@ -91,6 +91,12 @@ function student_(action, body) {
     delete out.teachers;
     delete out.gmailEmail;
     out.students = [me];
+    // Only names and usernames of the same grade, for group work
+    out.classmates = (data.students || []).filter(function (s) {
+      return String(s.grade) === String(me.grade) && s.active !== false;
+    }).map(function (s) {
+      return { username: String(s.username), name: [s.first, s.father, s.grand].filter(Boolean).join(' ') };
+    });
     // Students never receive the exam answer key
     out.questions = (data.questions || []).map(function (q) {
       const copy = Object.assign({}, q);

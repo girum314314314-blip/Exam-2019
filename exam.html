@@ -918,12 +918,7 @@ async function studentLogin() {
     if (!examMasterEnabled) { err.textContent = "Exams paused by Admin."; return; }
     const matches = getMatchingSchedulesForStudent(stu);
     if (!matches.length) { err.textContent = "No active exam available."; return; }
-    const selField = document.getElementById("examSelectField"), sel = document.getElementById("availableExamSelect");
-    if (matches.length > 1 && selField.classList.contains("hidden")) {
-        sel.innerHTML = ""; matches.forEach(m => { const o = document.createElement("option"); o.value = m.id; o.textContent = `${m.title} (${m.subject})`; sel.appendChild(o); });
-        selField.classList.remove("hidden"); return;
-    }
-    activeSchedule = matches.length > 1 ? (matches.find(m => m.id === sel.value) || matches[0]) : matches[0];
+    activeSchedule = await chooseExam(stu, matches); if (!activeSchedule) return;
     const saved = JSON.parse(localStorage.getItem(getStateStorageKey(stu.username, activeSchedule)) || "null");
     const hasSaved = Boolean(saved && saved.username === stu.username && Array.isArray(saved.questions) && saved.questions.length);
     if (hasSaved && !hasAdminContinuePermission(stu.username, activeSchedule)) {
@@ -1196,13 +1191,13 @@ function openGroupExerciseForm(id) {
     const g = JSON.parse(localStorage.getItem("wgss_group_exercises")||"[]").find(x=>x.id===id); if (!g) return;
     const w = document.getElementById("grpWorkspace"); w.classList.remove("hidden");
     const qsHtml = (g.questions||[]).map((q,i)=>`<div class="field"><label>Q${i+1}. ${q}</label><textarea id="grp_ans_${i}" rows="2"></textarea></div>`).join("");
-    w.innerHTML = `<div class="question-block"><h4>${g.title}</h4><div class="field"><label>Add Group Member by Username</label><input type="text" id="grpExtraMember" placeholder="wk/10A/20/2019"></div>${qsHtml}<button type="button" class="success" onclick="submitGroupExercise('${g.id}')">Submit Group Exercise</button></div>`;
+    w.innerHTML = `<div class="question-block"><h4>${g.title}</h4><div class="field"><label>Add Group Member by Username</label><input type="text" id="grpExtraMember" placeholder="wk/10A/20/2019, wk/10A/21/2019" oninput="showMemberNames(this.value)"><div id="grpMemberNames"></div></div>${qsHtml}<button type="button" class="success" onclick="submitGroupExercise('${g.id}')">Submit Group Exercise</button></div>`;
 }
 function submitGroupExercise(id) {
     const g = JSON.parse(localStorage.getItem("wgss_group_exercises")||"[]").find(x=>x.id===id); if (!g) return;
     const extra = (document.getElementById("grpExtraMember").value||"").trim();
     const answers = (g.questions||[]).map((q,i)=>({ question:q, answer:(document.getElementById("grp_ans_"+i).value||"").trim() }));
-    const rec = { id:"GSUB_"+Date.now(), exerciseId:g.id, exerciseTitle:g.title, subject:g.subject, leaderUsername:grpCurrentStudent.username, arrangedMembers:g.arrangedMembers||[], studentAddedMembers:extra?[extra]:[], answers, maxMark:g.maxMark||10, assignedMark:null, updatedAt:Date.now() };
+    const rec = { id:"GSUB_"+Date.now(), exerciseId:g.id, exerciseTitle:g.title, subject:g.subject, leaderUsername:grpCurrentStudent.username, arrangedMembers:g.arrangedMembers||[], studentAddedMembers:extra.split(",").map(x=>x.trim()).filter(Boolean), answers, maxMark:g.maxMark||10, assignedMark:null, updatedAt:Date.now() };
     const all = JSON.parse(localStorage.getItem("wgss_group_submissions")||"[]"); all.push(rec);
     localStorage.setItem("wgss_group_submissions", JSON.stringify(all));
     pushStudentUpdateToCloud(); alert("Group exercise submitted!");
@@ -1232,7 +1227,8 @@ function isStudentResultViewingAllowed(username) {
 function getStudentAllRecords(u) {
     const exams = JSON.parse(localStorage.getItem("wgss_results")||"[]").filter(r => r.username === u && r.showInExamPage !== false && !r.pending).map(r => ({ type:r.isManual?"Manual":"Exam", title:r.examTitle||(r.subject+" Exam"), subject:r.subject, score:Number(r.score||0), total:Number(r.total||0), percent:r.total>0?Math.round(r.score/r.total*100):0 }));
     const wss = JSON.parse(localStorage.getItem("wgss_worksheet_submissions")||"[]").filter(w => w.username === u).map(w => ({ type:"Worksheet", title:w.worksheetTitle, subject:w.subject, score:Number(w.score||0), total:Number(w.total||0), percent:w.total>0?Math.round(w.score/w.total*100):0 }));
-    return exams.concat(wss);
+    const last = new Map(wss.map(w => [w.title + "|" + w.subject, w]));
+    return exams.concat([...last.values()]);
 }
 function populateStudentResultSubjects() {
     const recs = getStudentAllRecords(resCurrentStudent.username), sel = document.getElementById("stuResSubjectFilter");
@@ -1972,6 +1968,51 @@ body.exam-has-flags #examSection #wgTopRow{grid-area:profile}
 (()=>{
 const card=document.getElementById('wgStuCard'),row=document.createElement('div');
 row.id='wgTopRow';card.before(row);row.append(card,document.getElementById('timerBox'));
+})();
+</script>
+<style>
+#examHub{position:fixed;inset:0;z-index:99990;overflow:auto;padding:24px 16px;background:linear-gradient(160deg,#08205f,#1a5bc4);color:#fff}
+#examHub .in{max-width:760px;margin:auto}#examHub h2{margin:0 0 4px}
+#examHub input{box-sizing:border-box;width:100%;padding:14px;margin:16px 0;border:3px solid #f5b800;border-radius:12px;font-size:17px}
+#examHub .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
+#examHub .card{background:#fff;color:#0b1f4d;border-radius:16px;padding:16px;border-top:6px solid #f5b800}
+#examHub button{width:100%;padding:11px;border:0;border-radius:10px;background:#1a3d8f;color:#fff;font-weight:700;cursor:pointer}
+#examHub button:disabled{background:#9aa5bd;cursor:not-allowed}#examHub .back{width:auto;margin-top:18px;background:transparent;border:1px solid #fff}
+</style>
+<script>
+function chooseExam(stu, matches) {
+    return new Promise(done => {
+        const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+        document.getElementById("examHub")?.remove();
+        const hub = make("div"), box = make("div", "", "in"), code = make("input"), cards = make("div", "", "cards"), back = make("button", "Back", "back");
+        hub.id = "examHub"; code.placeholder = "Enter your subject code (only for locked exams)"; code.autocomplete = "off";
+        const close = v => { hub.remove(); done(v); };
+        const draw = () => {
+            const typed = code.value.trim().toLowerCase();
+            cards.replaceChildren(...matches.map(m => {
+                const need = String(m.code || "").trim().toLowerCase(), open = !need || need === typed;
+                const card = make("div", "", "card"), b = make("button", open ? "Start exam" : "Enter subject code");
+                b.type = "button"; b.disabled = !open; b.onclick = () => close(m);
+                card.append(make("h3", m.subject), make("p", `${m.title}, ${m.duration} minutes`), b);
+                return card;
+            }));
+        };
+        code.oninput = draw; back.type = "button"; back.onclick = () => close(null);
+        box.append(make("h2", `Welcome, ${stu.first} ${stu.father}`), make("div", "Choose an exam to begin."), code, cards, back);
+        hub.append(box); document.body.append(hub); draw();
+    });
+}
+function showMemberNames(value) {
+    const list = JSON.parse(localStorage.getItem("wgss_classmates") || "[]");
+    document.getElementById("grpMemberNames").textContent = value.split(",").map(x => x.trim()).filter(Boolean).map(u => { const s = list.find(x => x.username.toLowerCase() === u.toLowerCase()); return s ? s.name : u + " (not found)"; }).join(", ");
+}
+(() => {
+    const real = window.fetch;
+    window.fetch = async (...args) => {
+        const r = await real(...args);
+        r.clone().json().then(j => { if (j.payload && j.payload.classmates) localStorage.setItem("wgss_classmates", JSON.stringify(j.payload.classmates)); }).catch(() => {});
+        return r;
+    };
 })();
 </script>
 </body>

@@ -1637,6 +1637,8 @@ function saveStudent() {
     if (!first || !father || !grand || !grade) { setStatus("studentStatus", "First, Father, Grand Father and Grade required.", true); return; }
     const dup = students.find(s => s.id !== editingStudentId && s.first.toUpperCase() === first.toUpperCase() && s.father.toUpperCase() === father.toUpperCase() && (s.grand || "").toUpperCase() === grand.toUpperCase() && String(s.grade) === String(grade) && String(s.section || "").toUpperCase() === section);
     if (dup) { setStatus("studentStatus", `Duplicate student blocked (${dup.username}).`, true); return; }
+    const taken = rawRoll && students.find(s => s.id !== editingStudentId && String(s.grade) === String(grade) && String(s.section || "").toUpperCase() === section && String(s.roll).trim() === rawRoll);
+    if (taken) { setStatus("studentStatus", `Roll number ${rawRoll} is already used in ${grade}${section} by ${taken.first} ${taken.father}.`, true); return; }
     function doSave(photoId) {
         if (editingStudentId) {
             const s = students.find(x => x.id === editingStudentId); if (!s) return;
@@ -1703,6 +1705,7 @@ function importStudentsCSV(ev) {
                 updated++; return;
             }
             if (students.some(s => s.first === first && s.father === father && String(s.grade) === String(grade))) { skipped++; return; }
+            if (v("roll") && students.some(s => String(s.grade) === grade && String(s.section).toUpperCase() === section.toUpperCase() && String(s.roll) === v("roll"))) { skipped++; return; }
             const rv = v("roll") || nextAvailableRollForClass(grade, section), yv = v("regyear") || "2019";
             students.push({ id: "S" + Date.now() + Math.random(), username: v("username") || generateUsername(grade, section, rv, yv), password: v("password") || generatePassword(), first, father, grand: v("grand").toUpperCase(), gender: v("gender"), grade, section, roll: rv, regYear: yv, group: v("group") || "ALL", phone: v("phone").replace(/^=/, ""), active, photoId: null });
             added++;
@@ -4311,6 +4314,33 @@ pick.onchange=async()=>{const f=pick.files[0];if(!f)return;note.textContent='Rea
   guide.value=wgssReadQuestions(t).map((p,i)=>p.ans||p.sol?(i+1)+'. '+(p.ans?'Answer: '+p.ans:'')+(p.sol?' Explanation: '+p.sol:''):'').filter(Boolean).join('\n');guide.hidden=!guide.value;note.textContent=qs.length+' question(s) read. Check them, then save.'}
  catch(e){note.textContent='No questions could be read from this file.'}
  pick.value=''};
+})();
+</script>
+<script id="wgss-group-code">
+(()=>{
+const ls=k=>JSON.parse(localStorage.getItem(k)||'[]');
+const names=u=>{const s=students.find(x=>x.username===u);return s?`${s.first} ${s.father} ${s.grand||''} (${u})`:u};
+const who=r=>[r.leaderUsername||r.username,...(r.arrangedMembers||[]),...(r.studentAddedMembers||[])];
+function setup(table,key,fn,same){
+ const t=document.getElementById(table);if(!t)return;
+ const run=()=>{const all=ls(key);t.querySelectorAll('tbody tr').forEach(tr=>{const view=tr.querySelector(`button[onclick^="${fn}("]`);if(!view)return;
+  const id=view.getAttribute('onclick').split("'")[1],r=all.find(x=>x.id===id);if(!r)return;
+  // only the last work of each student or group is shown
+  tr.hidden=all.some(x=>x!==r&&same(x,r)&&(x.updatedAt||+String(x.id).replace(/\D/g,''))>(r.updatedAt||+String(r.id).replace(/\D/g,'')));
+  if(tr.querySelector('.del-sub'))return;const b=document.createElement('button');b.type='button';b.className='danger del-sub';b.textContent='Delete';
+  b.onclick=()=>{if(!confirm('Delete this submitted work, including older copies?'))return;localStorage.setItem(key,JSON.stringify(ls(key).filter(x=>x.id!==id&&!same(x,r))));scheduleGmailSync();tr.remove()};view.after(' ',b);
+  if(table==='groupSubmissionsTable')tr.cells[3].textContent=[...new Set(who(r))].map(names).join(', ')})};
+ new MutationObserver(run).observe(t,{childList:true,subtree:true});run();
+}
+setup('groupSubmissionsTable','wgss_group_submissions','openGroupGrader',(a,b)=>a.exerciseId===b.exerciseId&&who(a).some(u=>who(b).includes(u)));
+setup('worksheetSubmissionsTable','wgss_worksheet_submissions','openWorksheetGrader',(a,b)=>a.username===b.username&&(a.worksheetId||a.worksheetTitle)===(b.worksheetId||b.worksheetTitle));
+// Subject code for each exam
+const ex=document.getElementById('examSchedulesTable');if(!ex)return;
+const codes=()=>ex.querySelectorAll('button[onclick^="deleteExamSchedule("]').forEach(btn=>{const tr=btn.closest('tr');if(tr.querySelector('.ex-code'))return;
+ const id=btn.getAttribute('onclick').split("'")[1],sc=examSchedules.find(x=>x.id===id);if(!sc)return;
+ const i=document.createElement('input');i.className='ex-code';i.placeholder='Subject code (optional)';i.value=sc.code||'';i.style.cssText='display:block;width:170px;margin-top:6px';
+ i.onchange=()=>{const n=examSchedules.find(x=>x.id===id);if(n){n.code=i.value.trim();saveExamSchedules()}};tr.cells[4].append(i)});
+new MutationObserver(codes).observe(ex,{childList:true,subtree:true});codes();
 })();
 </script>
 </body>
