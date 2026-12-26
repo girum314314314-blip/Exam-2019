@@ -1077,11 +1077,14 @@ function submitExam(e) {
     examActiveLock = false; allowUnload = true; exitExamFullscreen();
     let score = 0, total = 0;
     examQuestions.forEach((q, i) => { const m = q.type === "TF" ? markSettings.tfMark : markSettings.mcMark; total += m; if (studentAnswers[i] === q.correct) score += m; });
-    const rec = { id:"R"+Date.now(), scheduleId:activeSchedule.id, examTitle:activeSchedule.title, username:currentStudent.username, name:`${currentStudent.first} ${currentStudent.father}`, grade:currentStudent.grade, section:currentStudent.section||"", subject:activeSchedule.subject, score, total, percent:total>0?Math.round(score/total*100):0, showInExamPage:true, questions:examQuestions, answers:studentAnswers };
+    // The school cloud marks the exam when this device has no answer key
+    const pending = examQuestions.some(q => !q.correct);
+    if (pending) score = 0;
+    const rec = { id:"R"+Date.now(), pending, scheduleId:activeSchedule.id, examTitle:activeSchedule.title, username:currentStudent.username, name:`${currentStudent.first} ${currentStudent.father}`, grade:currentStudent.grade, section:currentStudent.section||"", subject:activeSchedule.subject, score, total, percent:total>0?Math.round(score/total*100):0, showInExamPage:true, questions:examQuestions, answers:studentAnswers };
     const res = JSON.parse(localStorage.getItem("wgss_results")||"[]"); res.push(rec); localStorage.setItem("wgss_results", JSON.stringify(res));
     localStorage.removeItem(getStateStorageKey(currentStudent.username, activeSchedule));
     pushStudentUpdateToCloud();
-    document.getElementById("examMsg").style.color = "green"; document.getElementById("examMsg").textContent = "Exam submitted!";
+    document.getElementById("examMsg").style.color = "green"; document.getElementById("examMsg").textContent = pending ? "Exam submitted! Your score will appear after the school cloud marks it." : "Exam submitted!";
     setTimeout(() => window.location.reload(), 2000);
 }
 
@@ -1227,7 +1230,7 @@ function isStudentResultViewingAllowed(username) {
     return true;
 }
 function getStudentAllRecords(u) {
-    const exams = JSON.parse(localStorage.getItem("wgss_results")||"[]").filter(r => r.username === u && r.showInExamPage !== false).map(r => ({ type:r.isManual?"Manual":"Exam", title:r.examTitle||(r.subject+" Exam"), subject:r.subject, score:Number(r.score||0), total:Number(r.total||0), percent:r.total>0?Math.round(r.score/r.total*100):0 }));
+    const exams = JSON.parse(localStorage.getItem("wgss_results")||"[]").filter(r => r.username === u && r.showInExamPage !== false && !r.pending).map(r => ({ type:r.isManual?"Manual":"Exam", title:r.examTitle||(r.subject+" Exam"), subject:r.subject, score:Number(r.score||0), total:Number(r.total||0), percent:r.total>0?Math.round(r.score/r.total*100):0 }));
     const wss = JSON.parse(localStorage.getItem("wgss_worksheet_submissions")||"[]").filter(w => w.username === u).map(w => ({ type:"Worksheet", title:w.worksheetTitle, subject:w.subject, score:Number(w.score||0), total:Number(w.total||0), percent:w.total>0?Math.round(w.score/w.total*100):0 }));
     return exams.concat(wss);
 }

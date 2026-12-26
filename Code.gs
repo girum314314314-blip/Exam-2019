@@ -19,7 +19,13 @@ function doPost(e) {
     const body = JSON.parse(e.postData.contents);
     const action = body.action || 'ping';
     // Frequent exam heartbeats skip the global lock so students don't queue up
-    if (action === 'session' || action === 'release') return session_(action, body);
+    if (action === 'session' || action === 'release') {
+      if (blocked_(body)) return json_({ ok: false, error: 'auth' });
+      return session_(action, body);
+    }
+    if (blocked_(body)) return json_({ ok: false, error: 'auth' });
+    // Student submissions are queued, so students don't wait for each other
+    if (!body.key && action === 'save') return queueSave_(body);
     lock.waitLock(25000);
     if (body.key) return admin_(action, body);
     return student_(action, body);
@@ -41,9 +47,13 @@ function admin_(action, body) {
   if (body.key !== saved) return json_({ ok: false, error: 'auth' });
 
   if (action === 'ping') return json_({ ok: true });
-  if (action === 'load') return json_({ ok: true, payload: read_(DATA_FILE) });
+  if (action === 'load') {
+    mergeInbox_();
+    return json_({ ok: true, payload: read_(DATA_FILE) });
+  }
   if (action === 'save') {
     if (!body.payload) throw new Error('No data received');
+    keepRecords_(body.payload, read_(DATA_FILE));
     write_(DATA_FILE, body.payload);
     return json_({ ok: true });
   }
@@ -62,13 +72,14 @@ function admin_(action, body) {
 }
 
 function student_(action, body) {
+  if (action === 'load') mergeInbox_();
   const data = read_(DATA_FILE);
   const auth = body.auth || {};
   const me = data && (data.students || []).find(function (s) {
     return String(s.username) === String(auth.u) &&
       String(s.password) === String(auth.p) && s.active !== false;
   });
-  if (!me) return json_({ ok: false, error: 'auth' });
+  if (!me) return fail_(auth.u);
   const mine = function (r) { return String(r.username || r.leaderUsername) === String(me.username); };
 
   if (action === 'ping') return json_({ ok: true });
@@ -80,7 +91,23 @@ function student_(action, body) {
     delete out.teachers;
     delete out.gmailEmail;
     out.students = [me];
+    // Students never receive the exam answer key
+    out.questions = (data.questions || []).map(function (q) {
+      const copy = Object.assign({}, q);
+      delete copy.correct;
+      return copy;
+    });
     OWN_LISTS.forEach(function (k) { out[k] = (data[k] || []).filter(mine); });
+    out.results = out.results.map(function (r) {
+      return Object.assign({}, r, {
+        questions: (r.questions || []).map(function (q) {
+          const copy = Object.assign({}, q);
+          delete copy.correct;
+          delete copy._origCorrect;
+          return copy;
+        })
+      });
+    });
     ['studentResultAccess', 'reentryPermissions'].forEach(function (k) {
       const all = data[k] || {};
       out[k] = {};
@@ -139,7 +166,7 @@ function session_(action, body) {
     const found = data.students.some(function (s) {
       return String(s.username) === user && String(s.password) === pass && s.active !== false;
     });
-    if (!found) return json_({ ok: false, error: 'auth' });
+    if (!found) return fail_(user);
     cache.put(cacheKey, pass, 300);
   }
 
@@ -213,4 +240,159 @@ function write_(name, data) {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ===== Added: login limit, submission queue, score check, daily backup ===== */
+const INBOX_FOLDER = 'WGSS_Inbox';
+const BACKUP_FOLDER = 'WGSS_Backups';
+
+/** 10 wrong passwords block that username for 10 minutes. */
+function blocked_(body) {
+  const u = body.auth && body.auth.u;
+  return !body.key && !!u && Number(CacheService.getScriptCache().get('fail_' + u)) >= 10;
+}
+function fail_(user) {
+  const c = CacheService.getScriptCache(), k = 'fail_' + user;
+  c.put(k, String(Number(c.get(k)) + 1), 600);
+  return json_({ ok: false, error: 'auth' });
+}
+
+function folder_(name) {
+  const it = DriveApp.getFoldersByName(name);
+  while (it.hasNext()) {
+    const f = it.next();
+    if (!f.isTrashed()) return f;
+  }
+  return DriveApp.createFolder(name);
+}
+
+/** Each submission becomes its own small file. */
+function queueSave_(body) {
+  const data = read_(DATA_FILE);
+  const auth = body.auth || {};
+  const me = data && (data.students || []).find(function (s) {
+    return String(s.username) === String(auth.u) && String(s.password) === String(auth.p) && s.active !== false;
+  });
+  if (!me) return fail_(auth.u);
+  folder_(INBOX_FOLDER).createFile(Utilities.getUuid() + '.json',
+    JSON.stringify({ user: String(me.username), payload: body.payload || {} }), 'text/plain');
+  return json_({ ok: true });
+}
+
+/** Call only while holding the script lock. */
+function mergeInbox_() {
+  const files = folder_(INBOX_FOLDER).getFiles();
+  if (!files.hasNext()) return;
+  const data = read_(DATA_FILE);
+  if (!data) return;
+  const gone = data.deleted || {}, done = [];
+  while (files.hasNext() && done.length < 200) {
+    const file = files.next();
+    if (file.isTrashed()) continue;
+    const item = JSON.parse(file.getBlob().getDataAsString());
+    OWN_LISTS.forEach(function (k) {
+      const list = data[k] || [];
+      (item.payload[k] || []).forEach(function (rec) {
+        const owner = function (r) { return String(r.username || r.leaderUsername) === item.user; };
+        if (!rec.id || !owner(rec) || gone[k + ':' + rec.id] > 0) return;
+        const i = list.findIndex(function (x) { return x.id === rec.id; });
+        if (i >= 0 && (!owner(list[i]) || (rec.updatedAt || 0) < (list[i].updatedAt || 0))) return;
+        if (k === 'results') checkScore_(rec, data);
+        if (i < 0) list.push(rec);
+        else list[i] = rec;
+      });
+      data[k] = list;
+    });
+    done.push(file);
+  }
+  data.updatedAt = Date.now();
+  write_(DATA_FILE, data);
+  done.forEach(function (f) { f.setTrashed(true); });
+}
+
+/** An admin save must not erase submissions that arrived in the meantime. */
+function keepRecords_(incoming, current) {
+  if (!current) return;
+  const gone = incoming.deleted || {};
+  OWN_LISTS.forEach(function (k) {
+    const list = incoming[k] || [];
+    const have = {};
+    list.forEach(function (r) { have[r.id] = true; });
+    (current[k] || []).forEach(function (r) {
+      if (r.id && !have[r.id] && !(gone[k + ':' + r.id] > 0)) list.push(r);
+    });
+    incoming[k] = list;
+  });
+}
+
+/** Re-marks an exam with the teacher's answer key and labels a score that differs. */
+function checkScore_(rec, data) {
+  if (!rec.questions || !rec.answers) return;
+  const marks = data.markSettings || { tfMark: 1, mcMark: 1 };
+  const text = function (q, letter) {
+    return String(q.type !== 'TF' && q[letter] !== undefined ? q[letter] : letter).trim().toUpperCase();
+  };
+  const pending = rec.pending || rec.questions.some(function (q) { return !q.correct; });
+  let score = 0, total = 0;
+  for (let i = 0; i < rec.questions.length; i++) {
+    const q = rec.questions[i];
+    const keys = (data.questions || []).filter(function (m) { return m.question === q.question; });
+    if (!keys.length) { // question was edited or deleted: the teacher must mark it
+      if (pending && String(rec.examTitle).indexOf('[CHECK') < 0) rec.examTitle += ' [CHECK SCORE]';
+      return;
+    }
+    const mark = Number(q.type === 'TF' ? marks.tfMark : marks.mcMark);
+    total += mark;
+    if (pending) {
+      const right = text(keys[0], keys[0].correct);
+      q.correct = q.type === 'TF' ? keys[0].correct : ['A', 'B', 'C', 'D'].filter(function (l) { return text(q, l) === right; })[0];
+    }
+    const answer = rec.answers[i];
+    if (answer && keys.some(function (m) { return text(m, m.correct) === text(q, answer); })) {
+      score += mark;
+    }
+  }
+  if (pending) {
+    rec.score = score;
+    rec.total = total;
+    rec.percent = total > 0 ? Math.round(score / total * 100) : 0;
+    rec.pending = false;
+    rec.updatedAt = Date.now();
+    return;
+  }
+  if (Math.abs(score - Number(rec.score)) > 0.001 && String(rec.examTitle).indexOf('[CHECK') < 0) {
+    rec.examTitle = (rec.examTitle || rec.subject) + ' [CHECK SCORE: ' + score + ']';
+  }
+}
+
+/** Run once from the editor to start the daily backup. */
+function installBackup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'dailyBackup') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(2).create();
+  dailyBackup();
+}
+
+function dailyBackup() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    mergeInbox_();
+    const folder = folder_(BACKUP_FOLDER);
+    const day = Utilities.formatDate(new Date(), 'Africa/Addis_Ababa', 'yyyy-MM-dd_HHmm');
+    [DATA_FILE, ADDON_FILE].forEach(function (name) {
+      const file = findFile_(name);
+      if (file) file.makeCopy(day + '_' + name, folder);
+    });
+    // keep 14 days
+    const cutoff = Date.now() - 14 * 86400000;
+    const files = folder.getFiles();
+    while (files.hasNext()) {
+      const f = files.next();
+      if (f.getDateCreated().getTime() < cutoff) f.setTrashed(true);
+    }
+  } finally {
+    lock.releaseLock();
+  }
 }
