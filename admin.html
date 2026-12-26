@@ -1683,22 +1683,42 @@ function importStudentsCSV(ev) {
     const f = ev.target.files[0]; if (!f) return;
     const r = new FileReader();
     r.onload = e => {
-        const lines = e.target.result.split("\n").map(l => l.trim()).filter(Boolean); lines.shift();
+        const lines = e.target.result.replace(/^\uFEFF/, "").split("\n").map(l => l.trim()).filter(Boolean);
+        const clean = l => l.split(",").map(x => x.replace(/"/g,"").trim());
+        const head = clean(lines.shift() || "").map(h => h.toLowerCase().replace(/[^a-z]/g, ""));
+        const cols = ["first","father","grade"].every(k => head.includes(k)) ? head : ["username","password","first","father","grand","gender","grade","section","phone","roll","regyear"];
+        let added = 0, updated = 0, skipped = 0;
         lines.forEach(line => {
-            const c = line.split(",").map(x => x.replace(/"/g,"").trim()); if (c.length < 8) return;
-            const [username, password, first, father, grand, gender, grade, section, phone, rollCol, regYearCol] = c;
-            if (students.some(s => s.first === first.toUpperCase() && s.father === father.toUpperCase() && String(s.grade) === String(grade))) return;
-            const rv = rollCol || nextAvailableRollForClass(grade, section), yv = regYearCol || "2019";
-            students.push({ id: "S" + Date.now() + Math.random(), username: username || generateUsername(grade, section, rv, yv), password: password || generatePassword(), first: first.toUpperCase(), father: father.toUpperCase(), grand: (grand||"").toUpperCase(), gender, grade, section, roll: rv, regYear: yv, group: "ALL", phone: phone||"", active: true, photoId: null });
+            const c = clean(line), v = k => c[cols.indexOf(k)] || "";
+            const first = v("first").toUpperCase(), father = v("father").toUpperCase(), grade = v("grade"), section = v("section");
+            if (!first || !grade) { skipped++; return; }
+            const active = v("active").toLowerCase() !== "false";
+            const same = students.find(s => v("username") && s.username === v("username") && s.first === first && s.father === father);
+            if (same) {
+                if (v("roll")) same.roll = v("roll");
+                if (v("regyear")) same.regYear = v("regyear");
+                if (v("group")) same.group = v("group");
+                if (v("phone")) same.phone = v("phone").replace(/^=/, "");
+                if (v("active")) same.active = active;
+                updated++; return;
+            }
+            if (students.some(s => s.first === first && s.father === father && String(s.grade) === String(grade))) { skipped++; return; }
+            const rv = v("roll") || nextAvailableRollForClass(grade, section), yv = v("regyear") || "2019";
+            students.push({ id: "S" + Date.now() + Math.random(), username: v("username") || generateUsername(grade, section, rv, yv), password: v("password") || generatePassword(), first, father, grand: v("grand").toUpperCase(), gender: v("gender"), grade, section, roll: rv, regYear: yv, group: v("group") || "ALL", phone: v("phone").replace(/^=/, ""), active, photoId: null });
+            added++;
         });
-        saveStudents(); renderStudents();
+        saveStudents(); renderStudents(); ev.target.value = "";
+        alert("Added: " + added + "\nUpdated: " + updated + "\nSkipped: " + skipped);
     };
     r.readAsText(f);
 }
 function downloadStudentListCSV() {
-    let csv = "Username,Password,First,Father,Grand,Gender,Grade,Section,Roll,RegYear,Group,Phone,Active\n";
-    students.forEach(s => { csv += [s.username,s.password,s.first,s.father,s.grand,s.gender,s.grade,s.section,s.roll,s.regYear,s.group,s.phone,s.active].map(v => `"${String(v||"").replace(/"/g,'""')}"`).join(",") + "\n"; });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" })); a.download = "students.csv"; a.click();
+    const head = ["Username","Password","First","Father","Grand","Gender","Grade","Section","Phone","Roll","RegYear","Group","Active"];
+    const cell = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
+    const list = students.slice().sort((x, y) => (x.grade - y.grade) || String(x.section).localeCompare(String(y.section)) || (x.roll - y.roll));
+    // ="0911..." stops Excel removing the first zero of a phone number
+    const rows = list.map(s => [s.username,s.password,s.first,s.father,s.grand,s.gender,s.grade,s.section].map(cell).concat(s.phone ? `="${String(s.phone).replace(/"/g,"")}"` : '""', [s.roll,s.regYear,s.group,s.active !== false].map(cell)).join(","));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + [head.join(","), ...rows].join("\r\n")], { type:"text/csv;charset=utf-8" })); a.download = "students.csv"; a.click();
 }
 
 /* Teachers */
@@ -4234,6 +4254,63 @@ bar.addEventListener('click',e=>{const a=e.target.dataset.a;if(!a)return;
  else if(a==='del')remove(students.filter(s=>marked.has(s.id)),'the marked students');
  else if(a==='grade'){const g=bar.querySelector('select').value;remove(students.filter(s=>String(s.grade)===g),'all of Grade '+g)}
  else remove(students.slice(),'EVERY student')});
+})();
+</script>
+<script id="wgss-question-files">
+(()=>{
+// Word: keep automatic numbering (1. 2.) and option letters (A. B.)
+async function docxText(buf){
+ const html=(await mammoth.convertToHtml({arrayBuffer:buf})).value.replace(/<br\s*\/?>/g,'\n'),lines=[];let n=0;
+ const walk=(el,depth,i)=>{
+  if(el.tagName==='OL'||el.tagName==='UL'){let k=0;[...el.children].forEach(li=>walk(li,depth+1,k++));return}
+  if(el.tagName==='LI'){const own=[...el.childNodes].filter(c=>c.nodeName!=='OL'&&c.nodeName!=='UL').map(c=>c.textContent).join('').trim();
+   if(own){const typed=/^(Q?\d+|\(?[A-Da-d])[.):]|^(ans(wer)?|explanation|solution|model answer)\b/i.test(own);lines.push(typed?own:depth>1?'ABCD'.charAt(i)+'. '+own:(++n)+'. '+own)}
+   [...el.children].filter(c=>/^(OL|UL)$/.test(c.tagName)).forEach(c=>walk(c,depth,0));return}
+  if(el.tagName==='TABLE'){el.querySelectorAll('tr').forEach(tr=>lines.push([...tr.cells].map(c=>c.textContent.trim()).join(' ')));return}
+  const t=el.textContent.trim();if(t){lines.push(t);const m=t.match(/^Q?(\d+)[.)]/i);if(m)n=+m[1]}};
+ [...new DOMParser().parseFromString(html,'text/html').body.children].forEach(el=>walk(el,0,0));
+ return lines.join('\n');
+}
+async function pdfText(buf){
+ pdfjsLib.GlobalWorkerOptions.workerSrc||='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ const pdf=await pdfjsLib.getDocument({data:buf}).promise;let t='';
+ for(let i=1;i<=pdf.numPages;i++){const c=await(await pdf.getPage(i)).getTextContent();t+=c.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('')+'\n'}
+ return t;
+}
+const oldDocx=window.extractTextFromDocxBuffer,oldPdf=window.extractTextFromPdfBuffer;
+window.extractTextFromDocxBuffer=async b=>{try{const t=await docxText(b.slice(0));if(t)return t}catch(e){}return oldDocx(b)};
+window.extractTextFromPdfBuffer=async b=>{try{const t=await pdfText(b.slice(0));if(t.trim())return t}catch(e){}return oldPdf(b)};
+window.importQuestionsWord=async ev=>{const f=ev.target.files[0];if(!f)return;try{document.getElementById('extractedTextBox').value=await extractTextFromDocxBuffer(await f.arrayBuffer())}catch(e){alert('Could not read this Word file.')}};
+// An "Answer Key" list at the end of a file is matched to question numbers
+const base=window.wgssReadQuestions;
+const read=raw=>{const out=[];let open=false;
+ raw.replace(/\r/g,'').split('\n').forEach(line=>{
+  const l=line.trim().replace(/^(model|sample|expected) answer/i,'Answer');
+  if(/^(ans(wer)?|correct( answer)?|key|sol(ution)?|exp(lanation)?)\s*[:=\-]/i.test(l)){out.push(l);open=true}
+  else if(/^(Q?\d+[.)]|(part|section|instructions?|directions?)\b|answers?( key)?\s*:?$)/i.test(l)){out.push(l);open=false}
+  else if(open){if(l)out[out.length-1]+=' '+l}
+  else out.push(line)});
+ return base(out.join('\n'))};
+window.wgssReadQuestions=raw=>{
+ const m=raw.replace(/\r/g,'').match(/^([\s\S]*?)\n[ \t]*answers?(?: key)?[ \t]*:?[ \t]*\n([\s\S]*)$/i);
+ if(!m)return read(raw);
+ const key={};for(const a of m[2].matchAll(/(\d+)\s*[.):\-]\s*(true|false|[A-DTF])\b/gi))key[a[1]]=a[2];
+ if(!Object.keys(key).length)return read(raw);
+ return m[1].split(/\n(?=[ \t]*Q?\d+[.)])/i).flatMap(block=>{const n=(block.match(/^\s*Q?(\d+)[.)]/i)||[])[1];return read(key[n]&&!/\bans(wer)?\s*[:=]/i.test(block)?block+'\nAnswer: '+key[n]:block).filter(q=>n||q.mc||q.ans)});
+};
+// Group exercise: upload a file and fill the questions box, one per line
+const box=document.getElementById('grpQuestionsText');if(!box)return;
+const pick=document.createElement('input'),note=document.createElement('div');
+pick.type='file';pick.accept='.docx,.pdf,.txt,image/*';note.textContent='Upload Word, PDF, text or a photo to fill the questions.';
+box.before(note,pick);
+const guide=document.createElement('textarea');guide.rows=5;guide.readOnly=true;guide.hidden=true;guide.setAttribute('aria-label','Answer guide for the teacher, not saved');guide.title='Teacher answer guide. Students do not see it and it is not saved.';box.after(guide);
+pick.onchange=async()=>{const f=pick.files[0];if(!f)return;note.textContent='Reading '+f.name+'...';
+ try{const n=f.name.toLowerCase(),t=n.endsWith('.docx')?await extractTextFromDocxBuffer(await f.arrayBuffer()):n.endsWith('.pdf')?await extractTextFromPdfBuffer(await f.arrayBuffer()):n.endsWith('.txt')?await f.text():(await Tesseract.recognize(f,'eng')).data.text;
+  const qs=wgssReadQuestions(t).map((p,i)=>(i+1)+'. '+p.q+(p.mc?' '+['A','B','C','D'].filter(l=>p[l]).map(l=>l+') '+p[l]).join('  '):''));
+  if(!qs.length)throw 0;box.value=qs.join('\n');
+  guide.value=wgssReadQuestions(t).map((p,i)=>p.ans||p.sol?(i+1)+'. '+(p.ans?'Answer: '+p.ans:'')+(p.sol?' Explanation: '+p.sol:''):'').filter(Boolean).join('\n');guide.hidden=!guide.value;note.textContent=qs.length+' question(s) read. Check them, then save.'}
+ catch(e){note.textContent='No questions could be read from this file.'}
+ pick.value=''};
 })();
 </script>
 </body>
