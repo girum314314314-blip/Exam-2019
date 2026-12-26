@@ -547,6 +547,13 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
   }
 </style>
 
+<style id="wgss-header-look">
+header{background:linear-gradient(90deg,rgba(10,35,110,.95),rgba(12,70,150,.72),rgba(10,35,110,.95)),url("Wolkite School_ A Brighter Future.webp") center 68%/cover,#1a3d8f!important;border-bottom:4px solid #f4c430!important;min-height:92px}
+header .school-logo-jpeg{width:72px!important;height:72px!important;object-fit:cover;transform:none;background:#fff;border-radius:50%;border:3px solid #f4c430;flex:none}
+header .header-left h1{line-height:1.25}
+header .header-left h1::after{content:"ወልቂጤ 2ኛ ደረጃ ትምህርት ቤት\A Wolkite Secondary School";white-space:pre-line;display:block;font-size:13px;font-weight:600;color:#ffe58a;-webkit-text-fill-color:#ffe58a}
+@media(max-width:600px){header{min-height:0}header .school-logo-jpeg{width:52px!important;height:52px!important}header .header-left h1{font-size:17px!important}header .header-left h1::after{font-size:11px}}
+</style>
 </head>
 <body class="login-bg">
 <div class="school-bg-layer" aria-hidden="true"></div>
@@ -1848,6 +1855,95 @@ async function update(){
  if(waiting)t+=' • '+waiting+' waiting to send. Keep or reopen this page with internet';
  box.textContent=t}
 addEventListener('online',update);addEventListener('offline',update);setInterval(update,2000);update();
+})();
+</script>
+<script id="wgss-no-questions">
+(()=>{const start=window.startExam;
+window.startExam=function(){
+ const sc=activeSchedule,stu=currentStudent;
+ if(!(savedState&&savedState.questions&&savedState.questions.length)){
+  const bySubject=questions.filter(q=>String(q.grade)===String(sc.grade)&&q.subject===sc.subject);
+  const set=String(sc.testSet||'ALL').toUpperCase(),bySet=bySubject.filter(q=>set==='ALL'||String(q.testSet||'ALL').toUpperCase()===set);
+  const group=stu.group||'ALL',ready=bySet.filter(q=>(q.group||'ALL')==='ALL'||(group!=='ALL'&&q.group===group));
+  if(!ready.length){
+   const why=!bySubject.length?'there are no Grade '+sc.grade+' '+sc.subject+' questions':!bySet.length?'no question has test set "'+sc.testSet+'"':'the questions are for another exam group (student group: '+group+')';
+   const err=document.getElementById('loginError');err.style.color='red';err.textContent='This exam has no questions for you: '+why+'. Tell your teacher.';return}
+ }
+ return start.apply(this,arguments)};
+})();
+</script>
+<style id="wgss-exam-look">
+#examSection.container{max-width:1200px;width:96%}
+#examSection #profileBox{display:none!important}body.exam-has-flags #examSection #wgStuCard{grid-area:profile;margin:0}
+#wgStuCard{clear:both;display:flex;gap:16px;align-items:center;border:1px solid #c7d2fe;border-left:6px solid #1a3d8f;border-radius:10px;padding:14px;margin:10px 0;background:#f5f7ff;color:#111}
+#wgStuCard img{width:96px;height:116px;object-fit:cover;border-radius:8px;border:2px solid #1a3d8f;flex:none}
+#wgStuCard dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 16px;flex:1;margin:0}
+#wgStuCard dt{font-size:11px;color:#555;text-transform:uppercase}#wgStuCard dd{margin:0;font-weight:700;font-size:15px;overflow-wrap:anywhere}
+#questionsContainer .question-block{padding:26px;margin-bottom:22px;border-width:2px;border-radius:12px;min-height:260px}
+#questionsContainer .question-title{font-size:21px;line-height:1.6;margin-bottom:18px}
+#questionsContainer .options{margin-left:0}
+#questionsContainer .options label{font-size:18px;line-height:1.5;padding:14px 16px;margin-bottom:12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#111;cursor:pointer}
+#questionsContainer .options label:has(input:checked){border-color:#1a3d8f;background:#e0e7ff}
+#questionsContainer .options input[type=radio]{transform:scale(1.4);margin-right:12px}
+#questionsContainer .question-img{max-height:420px}
+@media(max-width:600px){#examSection.container{width:98%;padding:8px}#wgStuCard{gap:10px;padding:10px}#wgStuCard img{width:66px;height:82px}#wgStuCard dl{grid-template-columns:1fr 1fr;gap:6px}#wgStuCard dd{font-size:13px}#questionsContainer .question-block{padding:14px}#questionsContainer .question-title{font-size:18px}#questionsContainer .options label{font-size:16px;padding:12px}}
+</style>
+<script id="wgss-student-info">
+(()=>{
+const sec=document.getElementById('examSection'),card=document.createElement('div');card.id='wgStuCard';
+sec.insertBefore(card,document.getElementById('flagPanel'));
+let last='';
+setInterval(()=>{
+ if(sec.classList.contains('hidden')||!currentStudent||!activeSchedule)return;
+ const s=currentStudent,p=document.getElementById('profilePhoto').getAttribute('src')||'';
+ const rows=[['Student name',[s.first,s.father,s.grand].filter(Boolean).join(' ')],['Student ID',s.username],['Grade and section',s.grade+' '+(s.section||'')],['Gender',s.gender],['Roll number',s.roll],['Group',s.group||'ALL'],['Subject',activeSchedule.subject],['Exam',activeSchedule.title],['Questions',examQuestions.length],['Time allowed',activeSchedule.duration?activeSchedule.duration+' minutes':'']].filter(r=>r[1]!==undefined&&r[1]!=='');
+ const sig=JSON.stringify([rows,p]);if(sig===last)return;last=sig;
+ const el=(t,x)=>Object.assign(document.createElement(t),{textContent:x??''}),list=document.createElement('dl');
+ rows.forEach(([a,b])=>{const d=document.createElement('div');d.append(el('dt',a),el('dd',b));list.append(d)});
+ card.replaceChildren(...(p?[Object.assign(document.createElement('img'),{src:p,alt:'Student photo'})]:[]),list)},500);
+})();
+</script>
+<style id="wgss-fit-screen">
+@media(max-height:500px){#examSection>div[style*="overflow:hidden"]{flex-wrap:nowrap!important;margin-bottom:4px!important}#examSection #examHeading{font-size:15px}#examSection #timerBox{font-size:14px;padding:2px 8px!important}#examSection #questionsContainer .question-title{font-size:calc(15px*var(--fit));line-height:1.3;margin-bottom:5px}#examSection #questionsContainer .options{gap:3px}#examSection #questionsContainer .options label{font-size:calc(14px*var(--fit));line-height:1.25;padding:3px 10px}}
+#examSection #wgStuCard{padding:6px 10px;margin:0 0 6px;gap:10px}
+#examSection #wgStuCard img{width:40px;height:48px}
+#examSection #wgStuCard dl{display:flex;flex-wrap:wrap;gap:0 14px}
+#examSection #wgStuCard dl>*{display:flex;gap:4px;align-items:baseline}
+#examSection #wgStuCard dt{font-size:10px}#examSection #wgStuCard dd{font-size:12px}
+#questionsContainer{--fit:1}
+#questionsContainer .question-block{padding:12px;margin-bottom:8px;min-height:0}
+#questionsContainer .question-title{font-size:calc(18px*var(--fit));line-height:1.4;margin-bottom:8px}
+#questionsContainer .options{display:grid;grid-template-columns:1fr;gap:calc(7px*var(--fit))}
+#questionsContainer .options label{font-size:calc(16px*var(--fit));line-height:1.35;padding:calc(9px*var(--fit)) 12px;margin:0;overflow-wrap:anywhere}
+#questionsContainer .question-img{max-height:28vh;margin:6px auto}
+#questionsContainer .option-img{max-height:14vh}
+#questionsContainer .exam-nav-row{margin-top:0!important}
+@media(max-height:760px){#questionsContainer .options{gap:5px}#questionsContainer .options label{padding:calc(6px*var(--fit)) 12px}#questionsContainer .question-block{padding:8px 12px}}
+/* phones and short screens: question first, student card and flags below */
+@media(max-width:900px),(max-height:540px){
+ #examSection:not(.hidden),body.exam-has-flags #examSection:not(.hidden){display:flex!important;flex-direction:column}
+ #examSection #examForm{order:1}#examSection #flagPanel{order:2}#examSection #wgStuCard{order:3}
+}
+</style>
+<script id="wgss-fit-screen-js">
+(()=>{
+const render=window.renderQuestionPage;
+function fit(){
+ const box=document.getElementById('questionsContainer'),sec=document.getElementById('examSection');
+ if(sec.classList.contains('hidden')||!box.firstElementChild)return;
+ const top=document.getElementById('timerBox').parentElement,head=document.querySelector('header');
+ const fixed=head&&/sticky|fixed/.test(getComputedStyle(head).position)?head.offsetHeight:0;
+ let s=1;box.style.setProperty('--fit',s);
+ /* shrink long questions a little, never below 80% */
+ while(s>.8&&box.getBoundingClientRect().bottom-top.getBoundingClientRect().top>innerHeight-fixed-8){s-=.05;box.style.setProperty('--fit',s)}
+ top.style.scrollMarginTop=fixed+4+'px';top.scrollIntoView({block:'start'});
+}
+window.renderQuestionPage=function(){
+ const r=render.apply(this,arguments);
+ requestAnimationFrame(fit);setTimeout(fit,600);
+ document.querySelectorAll('#questionsContainer img').forEach(i=>i.addEventListener('load',fit));
+ return r};
+addEventListener('resize',fit);
 })();
 </script>
 </body>
