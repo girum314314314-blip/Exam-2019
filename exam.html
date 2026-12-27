@@ -1004,9 +1004,15 @@ function getDeviceFingerprintSeed() {
     }
     return devId;
 }
+function inQuestionSection(q, stu) {
+    const clean = v => String(v || "").toUpperCase().replace(/\s+/g, "");
+    const want = clean(q.section), sec = clean(stu.section);
+    if (!want || want === "ALL") return true;
+    return want.split(",").some(w => w === sec || w === clean(stu.grade) + sec);
+}
 function buildExamQuestions() {
     const stuGroup = currentStudent.group || "ALL", schedSet = String(activeSchedule.testSet || "ALL").toUpperCase();
-    const pool = questions.filter(q => String(q.grade) === String(activeSchedule.grade) && q.subject === activeSchedule.subject && (stuGroup==="ALL"?(q.group||"ALL")==="ALL":(q.group||"ALL")==="ALL"||q.group===stuGroup) && (schedSet==="ALL"||String(q.testSet||"ALL").toUpperCase()===schedSet));
+    const pool = questions.filter(q => inQuestionSection(q, currentStudent) && String(q.grade) === String(activeSchedule.grade) && q.subject === activeSchedule.subject && (stuGroup==="ALL"?(q.group||"ALL")==="ALL":(q.group||"ALL")==="ALL"||q.group===stuGroup) && (schedSet==="ALL"||String(q.testSet||"ALL").toUpperCase()===schedSet));
     const baseSeed = `${currentStudent.username}__${activeSchedule.id}__${getDeviceFingerprintSeed()}__${Date.now()}`;
     const shuffledQs = shuffleArraySeeded(pool, baseSeed);
     examQuestions = shuffledQs.map((q, idx) => {
@@ -1863,9 +1869,9 @@ window.startExam=function(){
  if(!(savedState&&savedState.questions&&savedState.questions.length)){
   const bySubject=questions.filter(q=>String(q.grade)===String(sc.grade)&&q.subject===sc.subject);
   const set=String(sc.testSet||'ALL').toUpperCase(),bySet=bySubject.filter(q=>set==='ALL'||String(q.testSet||'ALL').toUpperCase()===set);
-  const group=stu.group||'ALL',ready=bySet.filter(q=>(q.group||'ALL')==='ALL'||(group!=='ALL'&&q.group===group));
+  const group=stu.group||'ALL',ready=bySet.filter(q=>inQuestionSection(q,stu)).filter(q=>(q.group||'ALL')==='ALL'||(group!=='ALL'&&q.group===group));
   if(!ready.length){
-   const why=!bySubject.length?'there are no Grade '+sc.grade+' '+sc.subject+' questions':!bySet.length?'no question has test set "'+sc.testSet+'"':'the questions are for another exam group (student group: '+group+')';
+   const why=!bySubject.length?'there are no Grade '+sc.grade+' '+sc.subject+' questions':!bySet.length?'no question has test set "'+sc.testSet+'"':'the questions are for another section or exam group';
    const err=document.getElementById('loginError');err.style.color='red';err.textContent='This exam has no questions for you: '+why+'. Tell your teacher.';return}
  }
  return start.apply(this,arguments)};
@@ -1984,22 +1990,29 @@ function chooseExam(stu, matches) {
     return new Promise(done => {
         const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
         document.getElementById("examHub")?.remove();
-        const hub = make("div"), box = make("div", "", "in"), code = make("input"), cards = make("div", "", "cards"), back = make("button", "Back", "back");
-        hub.id = "examHub"; code.placeholder = "Enter your subject code (only for locked exams)"; code.autocomplete = "off";
+        const hub = make("div"), box = make("div", "", "in"), cards = make("div", "", "cards"), back = make("button", "Back", "back");
+        hub.id = "examHub";
         const close = v => { hub.remove(); done(v); };
-        const draw = () => {
-            const typed = code.value.trim().toLowerCase();
-            cards.replaceChildren(...matches.map(m => {
-                const need = String(m.code || "").trim().toLowerCase(), open = !need || need === typed;
-                const card = make("div", "", "card"), b = make("button", open ? "Start exam" : "Enter subject code");
-                b.type = "button"; b.disabled = !open; b.onclick = () => close(m);
-                card.append(make("h3", m.subject), make("p", `${m.title}, ${m.duration} minutes`), b);
-                return card;
-            }));
-        };
-        code.oninput = draw; back.type = "button"; back.onclick = () => close(null);
-        box.append(make("h2", `Welcome, ${stu.first} ${stu.father}`), make("div", "Choose an exam to begin."), code, cards, back);
-        hub.append(box); document.body.append(hub); draw();
+        matches.forEach(m => {
+            const need = String(m.code || "").trim().toLowerCase();
+            const card = make("div", "", "card"), start = make("button", "Start exam");
+            start.type = "button";
+            card.append(make("h3", m.subject), make("p", `${m.title}, ${m.duration} minutes`), start);
+            start.onclick = () => {
+                if (!need) return close(m);
+                start.remove();
+                const code = make("input"), ok = make("button", "Confirm code"), msg = make("p", "", "msg");
+                code.placeholder = "Enter subject code"; code.autocomplete = "off"; ok.type = "button";
+                const check = () => { if (code.value.trim().toLowerCase() === need) close(m); else msg.textContent = "That code is not correct. Ask your teacher."; };
+                ok.onclick = check; code.onkeydown = ev => { if (ev.key === "Enter") check(); };
+                card.append(code, ok, msg); code.focus();
+            };
+            cards.append(card);
+        });
+        back.type = "button"; back.onclick = () => close(null);
+        box.append(make("h2", `Welcome, ${stu.first} ${stu.father}`), make("div", "Choose an exam to begin."), cards, back);
+        hub.style.top = document.querySelector("header").offsetHeight + "px";
+        hub.append(box); document.body.append(hub);
     });
 }
 function showMemberNames(value) {
@@ -2015,5 +2028,32 @@ function showMemberNames(value) {
     };
 })();
 </script>
+<style id="wgss-student-look">
+html,body{overflow-x:clip!important}
+header{position:sticky!important;top:0;z-index:100!important}
+body.exam-maximized header{min-height:0;padding:6px 14px}
+body.exam-maximized header .school-logo-jpeg{width:50px!important;height:50px!important}
+.school-bg-layer{opacity:1!important;background-image:url("Wolkite School_ A Brighter Future.webp")!important}
+.school-bg-layer::after{background:rgba(6,20,60,.18)!important}
+body:not(.wgss-dark) .container h2,body:not(.wgss-dark) .container h3{background:none!important;color:#0b2a7a!important;-webkit-text-fill-color:#0b2a7a!important}
+body:not(.wgss-dark) .container{color:#101828}
+#examHub{background:linear-gradient(rgba(6,24,80,.72),rgba(6,24,80,.82)),url("Wolkite School_ A Brighter Future.webp") center/cover fixed!important}
+#examHub h2{background:none!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+#examHub .card h3{margin:0;color:#0b2a7a}
+#examHub .card input{margin:4px 0 8px}
+#examHub .msg{color:#b91c1c;margin:6px 0 0}
+#examSection #examHeading{color:#0b2a7a}
+#questionsContainer .question-block{border-top:6px solid #f4c430!important;background:#fff!important;color:#101828}
+#questionsContainer .question-title{color:#0b1f4d}
+#questionsContainer .options label:hover{border-color:#2563eb;background:#eff6ff}
+#questionsContainer .options label:has(input:checked){border:2px solid #1d4ed8;background:#dbeafe;font-weight:600}
+body.wgss-dark #questionsContainer .question-block{background:#111c33!important}
+body.wgss-dark #questionsContainer .question-title,body.wgss-dark #examSection #examHeading{color:#f8fafc}
+body.wgss-dark #wsActiveInstructions,body.wgss-dark #wsActiveAttachments,body.wgss-dark #wsSingleSolutionBox,body.wgss-dark #wsSolutionsReviewBox,body.wgss-dark #reentryRequestBox,body.wgss-dark .resume-note,body.wgss-dark #lockBanner,body.wgss-dark .unanswered{color:#101828}
+.flag-btn.unanswered,.flag-btn.flagged{color:#101828!important}
+#questionsContainer .question-title button{background:#e5e7eb!important;color:#101828!important}
+#questionsContainer .question-title button[style*="250, 204, 21"],#questionsContainer .question-title button[style*="#facc15"]{background:#facc15!important}
+body.wgss-dark #wsStudentMeta,body.wgss-dark #grpStudentMeta,body.wgss-dark #resStudentMeta,body.wgss-dark #wsActiveMeta{color:#e2e8f0!important}
+</style>
 </body>
 </html>

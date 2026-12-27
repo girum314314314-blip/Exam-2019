@@ -733,6 +733,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
                     <h3 style="margin-top:0;">Add / Edit Question</h3>
                     <div class="field"><label>Grade</label><select id="qGrade"><option value="">Select</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select></div>
                     <div class="field"><label>Subject</label><select id="qSubject"></select></div>
+                    <div class="field"><label>Section</label><input type="text" id="qSection" placeholder="ALL, 10A or 10A,10B" value="ALL"></div>
                     <div class="field"><label>Exam Group</label><select id="qGroup"><option value="ALL">ALL</option><option value="A">Group A</option><option value="B">Group B</option><option value="C">Group C</option></select></div>
                     <div class="field"><label>Test / Worksheet Set</label><input type="text" id="qTestSet" list="testSetSuggestions" value="ALL"></div>
                     <div class="field"><label>Type</label><select id="qType"><option value="TF">True / False</option><option value="MC">Multiple Choice</option></select></div>
@@ -756,6 +757,8 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
                         <div id="cameraBox" class="hidden"><video id="cameraVideo" width="100%" autoplay></video><button type="button" onclick="captureFromCamera()">Capture</button><button type="button" class="danger" onclick="closeCamera()">Close</button><canvas id="cameraCanvas" class="hidden"></canvas></div>
                         <textarea id="extractedTextBox" rows="4"></textarea>
                         <button type="button" onclick="parseExtractedText()">Parse &amp; Add</button>
+                        <button type="button" class="success" onclick="saveQuestion()">Save Question</button>
+                        <button type="button" class="secondary" onclick="document.getElementById('extractedTextBox').value=''; clearQuestionForm();">Clear</button>
                     </div>
                 </div>
                 <div style="flex:2;min-width:320px;" class="card-box">
@@ -1767,21 +1770,23 @@ function previewQuestionImage(ev) { const f = ev.target.files[0]; if (!f) return
 function clearQuestionImage() { currentQImageData = null; document.getElementById("qImage").value = ""; document.getElementById("qImagePreview").classList.add("hidden"); document.getElementById("clearQImgBtn").classList.add("hidden"); }
 function previewOptionImage(opt, ev) { const f = ev.target.files[0]; if (!f) return; compressImage(f, 400, 0.75, d => { currentOptImageData[opt] = d; const img = document.getElementById(`q${opt}ImgPreview`); img.src = d; img.classList.remove("hidden"); document.getElementById(`clearOpt${opt}ImgBtn`).classList.remove("hidden"); }); }
 function clearOptionImage(opt) { currentOptImageData[opt] = null; document.getElementById(`q${opt}Img`).value = ""; document.getElementById(`q${opt}ImgPreview`).classList.add("hidden"); document.getElementById(`clearOpt${opt}ImgBtn`).classList.add("hidden"); }
-function canTeacherAccessQuestion(q) { if (currentRole === "admin") return true; if (currentRole === "teacher" && currentTeacher) return q.addedBy === currentTeacher.username || q.subject === currentTeacher.subject; return false; }
+function canTeacherAccessQuestion(q) { if (currentRole === "admin") return true; if (currentRole !== "teacher" || !currentTeacher) return false; if (q.addedBy === currentTeacher.username) return true; return (!q.addedBy || q.addedBy === "Admin") && q.subject === currentTeacher.subject; }
+function qSectionValue() { return (document.getElementById("qSection").value || "ALL").toUpperCase().replace(/\s+/g, "") || "ALL"; }
 function saveQuestions() { localStorage.setItem("wgss_questions", JSON.stringify(questions)); scheduleGmailSync(); }
 function saveQuestion() {
     const grade = document.getElementById("qGrade").value, subject = (currentRole === "teacher" && currentTeacher) ? currentTeacher.subject : document.getElementById("qSubject").value;
     const group = document.getElementById("qGroup").value || "ALL", testSet = (document.getElementById("qTestSet").value || "ALL").trim() || "ALL";
     const type = document.getElementById("qType").value, text = document.getElementById("qText").value.trim(), correct = document.getElementById("qCorrect").value;
     if (!grade || !subject || (!text && !currentQImageData) || !correct) { setStatus("questionStatus", "Missing required fields.", true); return; }
-    const dup = questions.find((q, idx) => idx !== editingQuestionId && String(q.grade) === String(grade) && q.subject === subject && (q.question || "").trim().toLowerCase() === text.toLowerCase());
+    const dup = questions.find((q, idx) => idx !== editingQuestionId && String(q.grade) === String(grade) && q.subject === subject && (q.section || "ALL") === qSectionValue() && canTeacherAccessQuestion(q) && (q.question || "").trim().toLowerCase() === text.toLowerCase());
     if (dup) { setStatus("questionStatus", "Duplicate question blocked for this grade and subject.", true); return; }
     let A="",B="",C="",D="";
     if (type === "MC") { A = document.getElementById("qA").value.trim(); B = document.getElementById("qB").value.trim(); C = document.getElementById("qC").value.trim(); D = document.getElementById("qD").value.trim(); }
     let imageId = editingQuestionId !== null ? questions[editingQuestionId].imageId : null;
     if (currentQImageData) { imageId = "QIMG_" + Date.now(); savePhotoToDB(imageId, currentQImageData); }
     const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
-    const obj = { grade, subject, group, testSet, type, question: text, correct, A, B, C, D, imageId, addedBy };
+    const old = editingQuestionId !== null ? questions[editingQuestionId] : null;
+    const obj = Object.assign({}, old, { grade, subject, section: qSectionValue(), group, testSet, type, question: text, correct, A, B, C, D, imageId, addedBy: (old && old.addedBy) || addedBy });
     if (editingQuestionId !== null) questions[editingQuestionId] = obj; else questions.push(obj);
     saveQuestions(); renderQuestions(); clearQuestionForm(); setStatus("questionStatus", "Question saved.", false);
 }
@@ -1800,7 +1805,7 @@ function renderQuestions() {
         return true;
     });
     const buildTbl = list => `<table><thead><tr><th>#</th><th>Grade</th><th>Subject</th><th>Group</th><th>Set</th><th>Type</th><th>Question</th><th>Ans</th><th>By</th><th>Actions</th></tr></thead><tbody>` +
-        list.map(({ q, idx }, i) => `<tr><td>${i+1}</td><td>${q.grade}</td><td>${q.subject}</td><td>${q.group||"ALL"}</td><td>${q.testSet||"ALL"}</td><td>${q.type}</td><td>${q.question}</td><td>${q.correct}</td><td>${q.addedBy||"Admin"}</td><td><button type="button" onclick="editQuestion(${idx})">Edit</button><button type="button" class="danger" onclick="deleteQuestion(${idx})">Del</button></td></tr>`).join("") + `</tbody></table>`;
+        list.map(({ q, idx }, i) => `<tr><td>${i+1}</td><td>${q.grade} ${q.section&&q.section!=="ALL"?q.section:""}</td><td>${q.subject}</td><td>${q.group||"ALL"}</td><td>${q.testSet||"ALL"}</td><td>${q.type}</td><td>${q.question}</td><td>${q.correct}</td><td>${q.addedBy||"Admin"}</td><td><button type="button" onclick="editQuestion(${idx})">Edit</button><button type="button" class="danger" onclick="deleteQuestion(${idx})">Del</button></td></tr>`).join("") + `</tbody></table>`;
     const c = document.getElementById("questionsGroupedContainer");
     if (groupByGrade) {
         c.innerHTML = ["9","10","11","12"].map(g => {
@@ -1809,7 +1814,7 @@ function renderQuestions() {
         }).join("") || "<p>No questions match filter.</p>";
     } else c.innerHTML = buildTbl(rows);
 }
-function editQuestion(idx) { const q = questions[idx]; if (!q) return; editingQuestionId = idx; document.getElementById("qGrade").value = q.grade; document.getElementById("qSubject").value = q.subject; document.getElementById("qGroup").value = q.group||"ALL"; document.getElementById("qTestSet").value = q.testSet||"ALL"; document.getElementById("qType").value = q.type; document.getElementById("qText").value = q.question; document.getElementById("qCorrect").value = q.correct; document.getElementById("mcOptions").classList.toggle("hidden", q.type !== "MC"); document.getElementById("qA").value=q.A||""; document.getElementById("qB").value=q.B||""; document.getElementById("qC").value=q.C||""; document.getElementById("qD").value=q.D||""; }
+function editQuestion(idx) { const q = questions[idx]; if (!q) return; editingQuestionId = idx; document.getElementById("qSection").value = q.section||"ALL"; document.getElementById("qGrade").value = q.grade; document.getElementById("qSubject").value = q.subject; document.getElementById("qGroup").value = q.group||"ALL"; document.getElementById("qTestSet").value = q.testSet||"ALL"; document.getElementById("qType").value = q.type; document.getElementById("qText").value = q.question; document.getElementById("qCorrect").value = q.correct; document.getElementById("mcOptions").classList.toggle("hidden", q.type !== "MC"); document.getElementById("qA").value=q.A||""; document.getElementById("qB").value=q.B||""; document.getElementById("qC").value=q.C||""; document.getElementById("qD").value=q.D||""; }
 function deleteQuestion(idx) { if (!confirm("Delete?")) return; questions.splice(idx, 1); saveQuestions(); renderQuestions(); }
 function clearQuestionForm() { editingQuestionId = null; document.getElementById("qText").value = ""; document.getElementById("qCorrect").value = ""; ["qA","qB","qC","qD"].forEach(id => document.getElementById(id).value = ""); clearQuestionImage(); }
 function importQuestionsWord(ev) { const f = ev.target.files[0]; if (!f || typeof mammoth === "undefined") return; const r = new FileReader(); r.onload = e => mammoth.extractRawText({ arrayBuffer: e.target.result }).then(x => document.getElementById("extractedTextBox").value = x.value); r.readAsArrayBuffer(f); }
@@ -1860,19 +1865,41 @@ function parseExtractedText() {
     const addedBy = (currentRole === "teacher" && currentTeacher) ? currentTeacher.username : "Admin";
     let added = 0, noAnswer = 0;
     wgssReadQuestions(raw).forEach(p => {
-        if (questions.some(q => String(q.grade)===grade && q.subject===subject && q.question.toLowerCase()===p.q.toLowerCase())) return;
+        if (questions.some(q => String(q.grade)===grade && q.subject===subject && (q.section||"ALL")===qSectionValue() && canTeacherAccessQuestion(q) && q.question.toLowerCase()===p.q.toLowerCase())) return;
         const type = p.mc ? "MC" : "TF";
         const letter = (p.ans.match(/^\(?([A-D])\b/i) || [])[1];
         const correct = p.mc ? (letter || "A").toUpperCase() : (/^f/i.test(p.ans) ? "F" : "T");
         if (!p.ans || (p.mc && !letter)) noAnswer++;
-        questions.push({ grade, subject, group:"ALL", testSet:"ALL", type, question:p.q, correct, A:p.A, B:p.B, C:p.C, D:p.D, imageId:null, addedBy });
+        questions.push({ grade, subject, section: qSectionValue(), group:"ALL", testSet:"ALL", type, question:p.q, correct, A:p.A, B:p.B, C:p.C, D:p.D, imageId:null, addedBy });
         added++;
     });
     alert("Added " + added + " question(s)." + (noAnswer ? " " + noAnswer + " had no readable answer line: check their correct answer." : ""));
     saveQuestions(); renderQuestions(); document.getElementById("extractedTextBox").value = "";
 }
-function downloadQuestionsCSV() { let csv = "Grade,Subject,Group,TestSet,Type,Question,Correct,A,B,C,D\n"; questions.filter(canTeacherAccessQuestion).forEach(q => csv += [q.grade,q.subject,q.group,q.testSet,q.type,q.question,q.correct,q.A,q.B,q.C,q.D].map(v=>`"${String(v||"").replace(/"/g,'""')}"`).join(",")+"\n"); const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="questions.csv"; a.click(); }
-function importQuestionsCSV(ev) { const f=ev.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=e=>{ const lines=e.target.result.split("\n").map(l=>l.trim()).filter(Boolean); lines.shift(); lines.forEach(line=>{ const c=line.split(",").map(x=>x.replace(/"/g,"").trim()); if(c.length<5)return; const [grade,subject,type,question,correct,A,B,C,D]=c; if(questions.some(q=>q.question.toLowerCase()===question.toLowerCase()))return; questions.push({grade,subject,group:"ALL",testSet:"ALL",type,question,correct,A:A||"",B:B||"",C:C||"",D:D||"",imageId:null,addedBy:(currentTeacher&&currentTeacher.username)||"Admin"}); }); saveQuestions(); renderQuestions(); }; r.readAsText(f); }
+function downloadQuestionsCSV() { let csv = "Grade,Subject,Group,TestSet,Type,Question,Correct,A,B,C,D,Section\n"; questions.filter(canTeacherAccessQuestion).forEach(q => csv += [q.grade,q.subject,q.group,q.testSet,q.type,q.question,q.correct,q.A,q.B,q.C,q.D,q.section||"ALL"].map(v=>`"${String(v||"").replace(/"/g,'""')}"`).join(",")+"\n"); const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"})); a.download="questions.csv"; a.click(); }
+function importQuestionsCSV(ev) {
+    const f = ev.target.files[0]; if (!f) return; const r = new FileReader();
+    r.onload = e => {
+        const rows = [[]]; let cell = "", quoted = false; const t = e.target.result.replace(/^\ufeff/, "").replace(/\r/g, "");
+        for (let i = 0; i < t.length; i++) { const c = t[i];
+            if (quoted) { if (c !== '"') cell += c; else if (t[i+1] === '"') { cell += '"'; i++; } else quoted = false; }
+            else if (c === '"') quoted = true;
+            else if (c === "," || c === "\n") { rows[rows.length-1].push(cell.trim()); cell = ""; if (c === "\n") rows.push([]); }
+            else cell += c; }
+        rows[rows.length-1].push(cell.trim());
+        const head = rows.shift().map(h => h.toLowerCase());
+        const mine = (currentRole === "teacher" && currentTeacher) ? currentTeacher : null;
+        rows.forEach(c => {
+            const get = n => c[head.indexOf(n)] || "";
+            const q = { grade:get("grade"), subject: mine ? mine.subject : get("subject"), section:get("section")||"ALL", group:get("group")||"ALL", testSet:get("testset")||"ALL", type:get("type"), question:get("question"), correct:get("correct"), A:get("a"), B:get("b"), C:get("c"), D:get("d"), imageId:null, addedBy: mine ? mine.username : "Admin" };
+            if (!q.grade || !q.question || !q.type) return;
+            if (questions.some(x => canTeacherAccessQuestion(x) && String(x.grade) === q.grade && x.subject === q.subject && (x.section||"ALL") === q.section && x.question.toLowerCase() === q.question.toLowerCase())) return;
+            questions.push(q);
+        });
+        saveQuestions(); renderQuestions(); ev.target.value = "";
+    };
+    r.readAsText(f);
+}
 
 /* Teacher Practice Mode (#2) */
 let tSimQuestions = [], tSimAnswers = [], tSimFlagged = [], tSimIndex = 0, tSimSeconds = 0, tSimTimerId = null;
@@ -2340,7 +2367,7 @@ function clearWorksheetForm() { editingWorksheetId = null; document.getElementBy
 function renderWorksheets() {
     loadWorksheets(); const tbody = document.querySelector("#worksheetsTable tbody"); if (!tbody) return; tbody.innerHTML = "";
     worksheets.forEach((w, i) => {
-        if (currentRole === "teacher" && currentTeacher && w.subject !== currentTeacher.subject) return;
+        if (currentRole === "teacher" && currentTeacher && (w.subject !== currentTeacher.subject || (w.createdBy && w.createdBy !== "Admin" && w.createdBy !== currentTeacher.username))) return;
         const tr = document.createElement("tr");
         tr.innerHTML = `<td>${i+1}</td><td>${w.title}</td><td>G${w.grade} ${w.section}</td><td>${w.subject}</td><td>${(w.questions||[]).length}</td><td>${w.released?'<span class="badge active">Released</span>':'<span class="badge inactive">Draft</span>'}</td><td>${w.createdBy||"Admin"}</td><td><button type="button" onclick="editWorksheet('${w.id}')">Edit</button><button type="button" class="danger" onclick="deleteWorksheet('${w.id}')">Del</button></td>`;
         tbody.appendChild(tr);
@@ -2435,13 +2462,32 @@ function openGroupGrader(subId) {
     const subs = JSON.parse(localStorage.getItem("wgss_group_submissions") || "[]");
     const s = subs.find(x => x.id === subId); if (!s) return;
     const box = document.getElementById("grpGradingBox"); box.classList.remove("hidden");
-    const answersHtml = (s.answers || []).map((a, i) => `<div style="margin-bottom:6px;"><b>Q${i+1}:</b> ${a.question}<br><b>Short Answer:</b> ${a.answer || "(Blank)"}</div>`).join("");
-    box.innerHTML = `<h4>${s.exerciseTitle} — Leader: ${s.leaderUsername}</h4>${answersHtml}<label>Assign Mark (Max ${s.maxMark||10}): <input type="number" id="grpMarkInput" step="0.5" min="0" max="${s.maxMark||10}" value="${s.assignedMark ?? 0}" style="width:100px;display:inline-block;"></label><button type="button" class="success" onclick="saveGroupMark('${s.id}')">Save Mark</button>`;
+    const answers = s.answers || [], total = Number(s.maxMark) || 10, round = n => Math.round(n * 100) / 100;
+    /* "[3]" at the end of a question sets its mark; the others share what is left */
+    const fixed = answers.map(a => { const m = String(a.question).match(/\[(\d+(?:\.\d+)?)\]\s*$/); return m ? Number(m[1]) : null; });
+    const left = Math.max(0, total - fixed.reduce((n, v) => n + (v || 0), 0)), free = fixed.filter(v => v === null).length;
+    const html = answers.map((a, i) => {
+        const max = round(fixed[i] ?? left / free), old = (s.questionMarks || [])[i];
+        return `<div style="margin-bottom:10px;border-bottom:1px solid #ddd;padding-bottom:8px;"><b>Q${i+1}:</b> ${a.question}<br><b>Short Answer:</b> ${a.answer || "(Blank)"}<label>Mark (max ${max}): <input type="number" class="grp-q-mark" step="any" min="0" max="${max}" value="${old ?? ""}" oninput="sumGroupMarks()" style="width:90px;display:inline-block;"></label></div>`;
+    }).join("");
+    const before = !s.questionMarks && s.assignedMark != null ? ` (earlier total mark: ${s.assignedMark})` : "";
+    box.innerHTML = `<h4>${s.exerciseTitle} — Leader: ${s.leaderUsername}</h4>${html}<p><b>Total: <span id="grpMarkTotal"></span></b>${before}</p><button type="button" class="success" onclick="saveGroupMark('${s.id}')">Save Marks</button>`;
+    sumGroupMarks();
 }
+function readGroupMarks() {
+    const inputs = [...document.querySelectorAll("#grpGradingBox .grp-q-mark")];
+    const marks = inputs.map(el => Math.max(0, Math.min(Number(el.max), Number(el.value) || 0)));
+    const max = Math.round(inputs.reduce((n, el) => n + Number(el.max), 0) * 10) / 10;
+    const full = inputs.every((el, i) => marks[i] >= Number(el.max));
+    return { marks, max, sum: full ? max : Math.round(marks.reduce((n, v) => n + v, 0) * 100) / 100 };
+}
+function sumGroupMarks() { const r = readGroupMarks(); document.getElementById("grpMarkTotal").textContent = r.sum + " / " + r.max; }
 function saveGroupMark(subId) {
     const subs = JSON.parse(localStorage.getItem("wgss_group_submissions") || "[]");
     const s = subs.find(x => x.id === subId); if (!s) return;
-    s.assignedMark = parseFloat(document.getElementById("grpMarkInput").value || "0") || 0;
+    if ([...document.querySelectorAll("#grpGradingBox .grp-q-mark")].some(el => el.value === "")) { alert("Enter a mark for every question (0 is allowed)."); return; }
+    const r = readGroupMarks();
+    s.questionMarks = r.marks; s.assignedMark = r.sum; s.maxMark = r.max;
     s.updatedAt = Date.now();
     localStorage.setItem("wgss_group_submissions", JSON.stringify(subs));
     scheduleGmailSync(); renderGroupSubmissions(); document.getElementById("grpGradingBox").classList.add("hidden");
