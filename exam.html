@@ -877,14 +877,21 @@ function isScheduleLiveNow(sc) {
     }
     return true;
 }
-function hasAlreadySubmitted(u, sc) {
-    // Same schedule, or the same exam published again (same subject and title)
-    const clean = t => String(t || "").replace(/\s*\[CHECK[^\]]*\]/g, "").trim().toLowerCase();
-    return JSON.parse(localStorage.getItem("wgss_results") || "[]").some(r => r.username === u &&
-        ((sc.id && r.scheduleId === sc.id) || (r.subject === sc.subject && clean(r.examTitle) === clean(sc.title))));
+function hasAlreadySubmitted(stu, sc) {
+    const clean = t => String(t || "").replace(/\s*\[CHECK[^\]]*\]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    const mine = JSON.parse(localStorage.getItem("wgss_results") || "[]").filter(r => clean(r.username) === clean(stu.username));
+    // Same schedule, or same subject and title
+    if (mine.some(r => (sc.id && r.scheduleId === sc.id) || (clean(r.subject) === clean(sc.subject) && clean(r.examTitle) === clean(sc.title)))) return true;
+    // Old records: the student already answered these questions (at least 80%)
+    const group = stu.group || "ALL", set = clean(sc.testSet || "ALL");
+    const pool = questions.filter(q => inQuestionSection(q, stu) && String(q.grade) === String(sc.grade) && q.subject === sc.subject && ((q.group || "ALL") === "ALL" || q.group === group) && (set === "all" || clean(q.testSet || "ALL") === set));
+    return pool.length > 0 && mine.some(r => {
+        const done = new Set((r.questions || []).map(q => clean(q.question)));
+        return pool.filter(q => done.has(clean(q.question))).length >= pool.length * 0.8;
+    });
 }
 function getMatchingSchedulesForStudent(stu) {
-    return examSchedules.filter(sc => isScheduleLiveNow(sc) && String(sc.grade) === String(stu.grade) && (!sc.section || sc.section === "ALL" || sc.section.toUpperCase() === String(stu.section||"").toUpperCase()) && !hasAlreadySubmitted(stu.username, sc));
+    return examSchedules.filter(sc => isScheduleLiveNow(sc) && String(sc.grade) === String(stu.grade) && (!sc.section || sc.section === "ALL" || sc.section.toUpperCase() === String(stu.section||"").toUpperCase()) && !hasAlreadySubmitted(stu, sc));
 }
 function getStateStorageKey(u, sc) { return `wgss_exam_state_${u}_${sc.id || sc.subject}`; }
 function getReentryPermissions() { return JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}"); }
