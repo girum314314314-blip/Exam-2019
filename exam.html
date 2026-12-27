@@ -726,11 +726,23 @@ function captureStudentCameraPhoto() {
     closeStudentCamera();
 }
 function closeStudentCamera() { document.getElementById("stuCameraBox").classList.add("hidden"); if (stuCameraStream) { stuCameraStream.getTracks().forEach(t => t.stop()); stuCameraStream = null; } }
+function openPhotoDB(retried) {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open("wgss_exam_db", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("student_photos", { keyPath: "id" });
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+            const db = req.result; db.onversionchange = () => db.close();
+            if (db.objectStoreNames.contains("student_photos")) return resolve(db);
+            db.close(); if (retried) return reject(new Error("photo storage"));
+            const del = indexedDB.deleteDatabase("wgss_exam_db");
+            del.onsuccess = () => openPhotoDB(true).then(resolve, reject); del.onerror = () => reject(del.error);
+        };
+    });
+}
 function savePhotoToIndexedDB(id, data) {
     if (!id || !data) return;
-    const req = indexedDB.open("wgss_exam_db", 1);
-    req.onupgradeneeded = e => { const db = e.target.result; if (!db.objectStoreNames.contains("student_photos")) db.createObjectStore("student_photos", { keyPath: "id" }); };
-    req.onsuccess = e => e.target.result.transaction("student_photos", "readwrite").objectStore("student_photos").put({ id, data });
+    openPhotoDB().then(db => db.transaction("student_photos", "readwrite").objectStore("student_photos").put({ id, data })).catch(() => {});
 }
 
 function enterExamFullscreen() {
@@ -753,14 +765,13 @@ function mergeById(a, b) {
     return Array.from(map.values());
 }
 function restoreStudentPhotosToDB(photoMap) {
-    if (!photoMap || typeof photoMap !== "object") return Promise.resolve();
-    const entries = Object.entries(photoMap); if (!entries.length) return Promise.resolve();
-    return new Promise(resolve => {
-        const req = indexedDB.open("wgss_exam_db", 1);
-        req.onupgradeneeded = e => { const db = e.target.result; if (!db.objectStoreNames.contains("student_photos")) db.createObjectStore("student_photos", { keyPath: "id" }); };
-        req.onsuccess = e => { const tx = e.target.result.transaction("student_photos","readwrite"); const st = tx.objectStore("student_photos"); entries.forEach(([id,data])=>{if(id&&data)st.put({id,data});}); tx.oncomplete=()=>resolve(); tx.onerror=()=>resolve(); };
-        req.onerror = () => resolve();
-    });
+    const entries = Object.entries(photoMap || {}).filter(([id, data]) => id && data);
+    if (!entries.length) return Promise.resolve();
+    return openPhotoDB().then(db => new Promise(resolve => {
+        const tx = db.transaction("student_photos", "readwrite");
+        entries.forEach(([id, data]) => tx.objectStore("student_photos").put({ id, data }));
+        tx.oncomplete = tx.onerror = () => resolve();
+    })).catch(() => {});
 }
 function pullExamDataFromCloud(manual) {
     const url = getExamCloudUrl(); const st = document.getElementById("examCloudStatus");
@@ -950,7 +961,9 @@ function startExam() {
     document.body.classList.add("exam-has-flags");
     ["studentLogoutBtn","fullscreenToggleBtn"].forEach(id => document.getElementById(id).classList.remove("hidden"));
     document.getElementById("examHeading").textContent = `${activeSchedule.title} — ${activeSchedule.subject}`;
-    loadStudentPhoto(currentStudent.photoId).then(d => { if (d) { const p = document.getElementById("profilePhoto"); p.src = d; p.style.display = "block"; } });
+    document.getElementById("profilePhoto").removeAttribute("src");
+    const shownStudent = currentStudent;
+    loadStudentPhoto(currentStudent.photoId || ("STU_CAM_" + currentStudent.id)).then(d => { d = d || stuLoginPhotoData; if (d && shownStudent === currentStudent) document.getElementById("profilePhoto").src = d; });
     document.getElementById("profileInfo").innerHTML = `<b>${currentStudent.first} ${currentStudent.father}</b> (${currentStudent.username}) — Grade ${currentStudent.grade} ${currentStudent.section} | Group ${currentStudent.group||"ALL"}`;
     document.getElementById("profileBox").classList.remove("hidden");
     buildExamQuestions();
@@ -969,12 +982,11 @@ function startExam() {
     startTimer(); renderQuestionPage(); renderFlagButtons(); updateSubmitState();
 }
 function loadStudentPhoto(id) {
-    return new Promise(res => {
-        if (!id) return res(null);
-        const r = indexedDB.open("wgss_exam_db", 1);
-        r.onsuccess = e => { const db = e.target.result; if (!db.objectStoreNames.contains("student_photos")) return res(null); const q = db.transaction("student_photos","readonly").objectStore("student_photos").get(id); q.onsuccess = () => res(q.result?q.result.data:null); q.onerror = () => res(null); };
-        r.onerror = () => res(null);
-    });
+    if (!id) return Promise.resolve(null);
+    return openPhotoDB().then(db => new Promise(res => {
+        const q = db.transaction("student_photos", "readonly").objectStore("student_photos").get(id);
+        q.onsuccess = () => res(q.result ? q.result.data : null); q.onerror = () => res(null);
+    })).catch(() => null);
 }
 function shuffleArraySeeded(arr, seedStr) {
     const copy = arr.slice();
@@ -1880,10 +1892,6 @@ window.startExam=function(){
 <style id="wgss-exam-look">
 #examSection.container{max-width:1200px;width:96%}
 #examSection #profileBox{display:none!important}body.exam-has-flags #examSection #wgStuCard{grid-area:profile;margin:0}
-#wgStuCard{clear:both;display:flex;gap:16px;align-items:center;border:1px solid #c7d2fe;border-left:6px solid #1a3d8f;border-radius:10px;padding:14px;margin:10px 0;background:#f5f7ff;color:#111}
-#wgStuCard img{width:96px;height:116px;object-fit:cover;border-radius:8px;border:2px solid #1a3d8f;flex:none}
-#wgStuCard dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 16px;flex:1;margin:0}
-#wgStuCard dt{font-size:11px;color:#555;text-transform:uppercase}#wgStuCard dd{margin:0;font-weight:700;font-size:15px;overflow-wrap:anywhere}
 #questionsContainer .question-block{padding:26px;margin-bottom:22px;border-width:2px;border-radius:12px;min-height:260px}
 #questionsContainer .question-title{font-size:21px;line-height:1.6;margin-bottom:18px}
 #questionsContainer .options{margin-left:0}
@@ -1901,20 +1909,18 @@ let last='';
 setInterval(()=>{
  if(sec.classList.contains('hidden')||!currentStudent||!activeSchedule)return;
  const s=currentStudent,p=document.getElementById('profilePhoto').getAttribute('src')||'';
- const rows=[['Student name',[s.first,s.father,s.grand].filter(Boolean).join(' ')],['Student ID',s.username],['Grade and section',s.grade+' '+(s.section||'')],['Gender',s.gender],['Roll number',s.roll],['Group',s.group||'ALL'],['Subject',activeSchedule.subject],['Exam',activeSchedule.title],['Questions',examQuestions.length],['Time allowed',activeSchedule.duration?activeSchedule.duration+' minutes':'']].filter(r=>r[1]!==undefined&&r[1]!=='');
- const sig=JSON.stringify([rows,p]);if(sig===last)return;last=sig;
- const el=(t,x)=>Object.assign(document.createElement(t),{textContent:x??''}),list=document.createElement('dl');
+ const name=[s.first,s.father,s.grand].filter(Boolean).join(' ');
+ const rows=[['Student ID',s.username],['Grade and section',s.grade+' '+(s.section||'')],['Roll number',s.roll],['Gender',s.gender],['Subject',activeSchedule.subject],['Group',s.group||'ALL'],['Questions',examQuestions.length],['Time allowed',activeSchedule.duration?activeSchedule.duration+' minutes':'']].filter(r=>r[1]!==undefined&&r[1]!=='');
+ const sig=JSON.stringify([name,rows,p]);if(sig===last)return;last=sig;
+ const el=(t,x,c)=>Object.assign(document.createElement(t),{textContent:x??'',className:c||''});
+ const photo=p?Object.assign(el('img','','wg-photo'),{src:p,alt:'Student photo'}):el('div',((s.first||'')[0]||'')+((s.father||'')[0]||''),'wg-photo');
+ const list=document.createElement('dl'),info=el('div','','wg-info');
  rows.forEach(([a,b])=>{const d=document.createElement('div');d.append(el('dt',a),el('dd',b));list.append(d)});
- card.replaceChildren(...(p?[Object.assign(document.createElement('img'),{src:p,alt:'Student photo'})]:[]),list)},500);
+ info.append(el('div',name,'wg-name'),list);card.replaceChildren(photo,info)},500);
 })();
 </script>
 <style id="wgss-fit-screen">
 @media(max-height:500px){#examSection>div[style*="overflow:hidden"]{flex-wrap:nowrap!important;margin-bottom:4px!important}#examSection #examHeading{font-size:15px}#examSection #timerBox{font-size:14px;padding:2px 8px!important}#examSection #questionsContainer .question-title{font-size:calc(15px*var(--fit));line-height:1.3;margin-bottom:5px}#examSection #questionsContainer .options{gap:3px}#examSection #questionsContainer .options label{font-size:calc(14px*var(--fit));line-height:1.25;padding:3px 10px}}
-#examSection #wgStuCard{padding:6px 10px;margin:0 0 6px;gap:10px}
-#examSection #wgStuCard img{width:40px;height:48px}
-#examSection #wgStuCard dl{display:flex;flex-wrap:wrap;gap:0 14px}
-#examSection #wgStuCard dl>*{display:flex;gap:4px;align-items:baseline}
-#examSection #wgStuCard dt{font-size:10px}#examSection #wgStuCard dd{font-size:12px}
 #questionsContainer{--fit:1}
 #questionsContainer .question-block{padding:12px;margin-bottom:8px;min-height:0}
 #questionsContainer .question-title{font-size:calc(18px*var(--fit));line-height:1.4;margin-bottom:8px}
@@ -1951,25 +1957,7 @@ window.renderQuestionPage=function(){
 addEventListener('resize',fit);
 })();
 </script>
-<style id="wgss-big-student-card">
-#wgTopRow{display:flex;gap:14px;align-items:stretch;margin:0 0 8px;clear:both}
-body.exam-has-flags #examSection #wgTopRow{grid-area:profile}
-#examSection #wgTopRow #wgStuCard{flex:1;min-width:0;margin:0;padding:16px 18px;gap:20px}
-#examSection #wgStuCard img{width:120px;height:146px}
-#examSection #wgStuCard dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 18px}
-#examSection #wgStuCard dl>*{display:block}
-#examSection #wgStuCard dt{font-size:12px}
-#examSection #wgStuCard dd{font-size:18px}
-#examSection #wgTopRow #timerBox{margin-left:auto!important;display:flex;align-items:center;font-size:28px;padding:10px 18px!important}
-@media(max-width:900px),(max-height:540px){
- #wgTopRow{display:contents}
- #examSection #wgTopRow #timerBox{align-self:flex-end;font-size:18px;padding:6px 12px!important;margin-bottom:6px}
- #examSection #wgTopRow #wgStuCard{margin-top:8px;padding:12px;gap:12px}
- #examSection #wgStuCard img{width:80px;height:98px}
- #examSection #wgStuCard dl{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px 12px}
- #examSection #wgStuCard dd{font-size:15px}
-}
-</style>
+
 <script id="wgss-timer-right">
 (()=>{
 const card=document.getElementById('wgStuCard'),row=document.createElement('div');
@@ -2054,6 +2042,36 @@ body.wgss-dark #wsActiveInstructions,body.wgss-dark #wsActiveAttachments,body.wg
 #questionsContainer .question-title button{background:#e5e7eb!important;color:#101828!important}
 #questionsContainer .question-title button[style*="250, 204, 21"],#questionsContainer .question-title button[style*="#facc15"]{background:#facc15!important}
 body.wgss-dark #wsStudentMeta,body.wgss-dark #grpStudentMeta,body.wgss-dark #resStudentMeta,body.wgss-dark #wsActiveMeta{color:#e2e8f0!important}
+</style>
+<style id="wgss-student-panel">
+body:has(#examSection:not(.hidden)) .school-bg-layer{display:none}
+body:has(#examSection:not(.hidden)){background:#eef2f7!important}
+body.wgss-dark:has(#examSection:not(.hidden)){background:#070b14!important}
+body:has(#examSection:not(.hidden)) header{background:#0b2a7a!important}
+#examSection.container{padding:12px 16px;align-content:start;row-gap:8px!important}
+#examSection>div[style*="clear:both"]{display:none}
+#examSection #lockBanner{padding:5px 10px;margin:0}
+#examSection #examHeading{font-size:20px}
+#wgTopRow{display:flex;gap:10px;align-items:stretch;margin:0}
+body.exam-has-flags #examSection #wgTopRow{grid-area:profile}
+#wgStuCard{flex:1;min-width:0;display:flex;gap:14px;align-items:center;background:#fff;color:#101828;border:1px solid #cbd5e1;border-top:4px solid #0b2a7a;border-radius:8px;padding:10px 12px}
+#wgStuCard .wg-photo{width:96px;height:116px;flex:none;object-fit:cover;border-radius:6px;border:2px solid #0b2a7a;background:#e0e7ff;color:#0b2a7a;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700}
+#wgStuCard .wg-info{flex:1;min-width:0}
+#wgStuCard .wg-name{font-size:19px;font-weight:800;color:#0b2a7a;border-bottom:1px solid #e2e8f0;padding-bottom:5px;margin-bottom:6px;overflow-wrap:anywhere}
+#wgStuCard dl{display:grid;grid-template-columns:repeat(4,minmax(0,max-content));justify-content:start;gap:6px 28px;margin:0}
+#wgStuCard dt{font-size:11px;color:#64748b}
+#wgStuCard dd{margin:0;font-size:14px;font-weight:700;overflow-wrap:anywhere}
+#examSection #wgTopRow #timerBox{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:24px;padding:8px 14px!important}
+@media(max-width:900px),(max-height:540px){
+ #wgTopRow{display:contents}
+ #examSection #wgTopRow #timerBox{align-self:flex-end;font-size:17px;padding:4px 10px!important;margin:4px 0}
+ #wgStuCard{margin:6px 0;gap:10px;padding:8px}
+ #wgStuCard .wg-photo{width:70px;height:84px;font-size:22px}
+ #wgStuCard .wg-name{font-size:15px}
+ #wgStuCard dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+ #wgStuCard dd{font-size:12px}
+ #examSection #wgStuCard{order:0!important}
+}
 </style>
 </body>
 </html>
