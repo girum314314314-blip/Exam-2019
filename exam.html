@@ -575,12 +575,17 @@ header .header-left h1::after{content:"ወልቂጤ 2ኛ ደረጃ ትምህር�
     <div class="field">
         <label>Password</label>
         <div style="display:flex;align-items:center;">
-            <input type="password" id="loginPass" style="flex:1;" onkeydown="if(event.key==='Enter') studentLogin()">
+            <input type="password" id="loginPass" inputmode="numeric" autocomplete="current-password" style="flex:1;" onkeydown="if(event.key==='Enter') studentLogin()">
             <button type="button" onclick="toggleLoginPassword()" style="margin-left:5px;">👁</button>
+        </div>
+        <div style="margin-top:6px;">
+            <button type="button" class="secondary" style="padding:4px 8px;font-size:12px;" onclick="wgssPassword('change')">Change password</button>
+            <button type="button" class="secondary" style="padding:4px 8px;font-size:12px;" onclick="wgssPassword('forgot')">Forgot password?</button>
         </div>
     </div>
     <div class="field">
         <label>Capture Profile Photo (Optional on Login)</label>
+        <div style="font-size:11px;color:#4b5563;margin-bottom:4px;">If the school has already added your photo, the school photo is kept.</div>
         <button type="button" class="secondary" onclick="openStudentCamera()">Capture Image with Camera</button>
         <div id="stuCameraBox" class="hidden" style="margin-top:6px;">
             <video id="stuCameraVideo" autoplay playsinline style="width:100%;max-height:200px;border-radius:4px;border:1px solid #ccc;"></video>
@@ -708,6 +713,7 @@ let currentStudent = null, activeSchedule = null, examQuestions = [], timerSecon
 let stuCameraStream = null, stuLoginPhotoData = null, heartbeatTimer = null;
 
 function getExamCloudUrl() { const s = (localStorage.getItem("wgss_gmail_sync_url") || "").trim(); if (s) return s; localStorage.setItem("wgss_gmail_sync_url", DEFAULT_GMAIL_SYNC_URL); return DEFAULT_GMAIL_SYNC_URL; }
+function hasSchoolPhoto(s) { return Boolean(s.photoId) && !String(s.photoId).startsWith("STU_CAM_"); }
 function toggleLoginPassword() { const p = document.getElementById("loginPass"); p.type = p.type === "password" ? "text" : "password"; }
 
 setInterval(() => { const el = document.getElementById("studentClock"); if (el) el.textContent = "Computer Time: " + new Date().toLocaleString(); }, 1000);
@@ -925,7 +931,7 @@ async function authenticateStudentWithCameraPhoto() {
     const stu = students.find(s => s.username === u && s.password === p);
     if (!stu) { err.textContent = "Invalid username or password."; return null; }
     if (!stu.active) { err.textContent = "Account inactive."; return null; }
-    if (stuLoginPhotoData) {
+    if (stuLoginPhotoData && !hasSchoolPhoto(stu)) {
         const pid = stu.photoId || ("STU_CAM_" + stu.id);
         stu.photoId = pid; savePhotoToIndexedDB(pid, stuLoginPhotoData);
         const idx = students.findIndex(x => x.id === stu.id); if (idx >= 0) { students[idx].photoId = pid; localStorage.setItem("wgss_students", JSON.stringify(students)); pushStudentUpdateToCloud(); }
@@ -973,7 +979,7 @@ function startExam() {
     document.getElementById("examHeading").textContent = `${activeSchedule.title} — ${activeSchedule.subject}`;
     document.getElementById("profilePhoto").removeAttribute("src");
     const shownStudent = currentStudent;
-    loadStudentPhoto(currentStudent.photoId || ("STU_CAM_" + currentStudent.id)).then(d => { d = d || stuLoginPhotoData; if (d && shownStudent === currentStudent) document.getElementById("profilePhoto").src = d; });
+    loadStudentPhoto(currentStudent.photoId || ("STU_CAM_" + currentStudent.id)).then(d => { d = d || (hasSchoolPhoto(shownStudent) ? null : stuLoginPhotoData); if (d && shownStudent === currentStudent) document.getElementById("profilePhoto").src = d; });
     document.getElementById("profileInfo").innerHTML = `<b>${currentStudent.first} ${currentStudent.father}</b> (${currentStudent.username}) — Grade ${currentStudent.grade} ${currentStudent.section} | Group ${currentStudent.group||"ALL"}`;
     document.getElementById("profileBox").classList.remove("hidden");
     buildExamQuestions();
@@ -1629,8 +1635,9 @@ const note=document.createElement('div');note.style.cssText='position:fixed;top:
 const show=t=>{note.textContent=t;note.style.display=t?'block':'none'};
 let busy=false;
 async function flush(){if(busy)return;busy=true;
- try{for(const item of read()){show('Sending your work to the school cloud. Keep this page open.');
+ try{for(const item of read().filter(x=>!x.held)){show('Sending your work to the school cloud. Keep this page open.');
   const j=await(await window.wgssGuard.send(getExamCloudUrl(),{action:'save',auth:item.auth,payload:item.payload})).json();
+  if(j.error==='auth')localStorage.setItem(Q,JSON.stringify(read().map(x=>x.id===item.id?Object.assign(x,{held:true}):x)));
   if(!j.ok)throw 0;
   localStorage.setItem(Q,JSON.stringify(read().filter(x=>x.id!==item.id)));show('Saved to the school cloud.');setTimeout(()=>show(''),5000)}}
  catch(e){show('Not yet saved to the cloud. It will try again. Tell your teacher if this stays.')}
@@ -2089,5 +2096,72 @@ body.exam-has-flags #examSection #wgTopRow{grid-area:profile}
  #examSection #wgStuCard{order:0!important}
 }
 </style>
+<script id="wgss-password">
+(()=>{
+const DEFAULT='123456';
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const val=id=>document.getElementById(id)?.value.trim()||'';
+const call=async body=>(await window.wgssGuard.send(getExamCloudUrl(),body)).json();
+const errors={auth:'Username or current password is wrong. After many tries, wait 10 minutes.',answer:'Username or grandfather name is wrong.',wait:'Too many wrong answers. Wait 1 hour or ask your teacher.',weak:'Choose 6 digits that are not 123456 and not your old password.',hint:'The hint must not show your password.'};
+/* keep what is stored on this device in step with the new password */
+function remember(u,p){
+ const fix=s=>{if(s&&s.username===u)s.password=p};
+ const list=read('wgss_students',[]);list.forEach(fix);localStorage.setItem('wgss_students',JSON.stringify(list));
+ const users=read('wgss_offline_users',{});fix(users[u]);localStorage.setItem('wgss_offline_users',JSON.stringify(users));
+ const out=read('wgss_outbox',[]);out.forEach(x=>{if(x.auth.u===u){x.auth.p=p;delete x.held}});localStorage.setItem('wgss_outbox',JSON.stringify(out));
+}
+/* mode: first (default password), change, forgot. Resolves to the new password or null. */
+function dialog(mode,user,current){return new Promise(done=>{
+ const el=(t,props)=>Object.assign(document.createElement(t),props);
+ const back=el('div',{id:'wgPw'}),box=el('form',{noValidate:true}),msg=el('p',{className:'m'});
+ back.style.cssText='position:fixed;inset:0;z-index:100001;overflow:auto;background:rgba(6,20,60,.85);padding:16px';
+ box.style.cssText='max-width:380px;margin:24px auto;background:#fff;color:#0b1f4d;border-radius:14px;padding:18px';
+ const input=(label,o={})=>{const l=el('label',{textContent:label}),i=el('input',o);l.style.cssText='display:block;margin-top:10px;font-weight:600;font-size:13px';i.style.cssText='display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:4px;border:1px solid #94a3b8;border-radius:8px';l.append(i);box.append(l);return i};
+ const digits=label=>{const i=input(label,{type:'password',inputMode:'numeric',maxLength:6,autocomplete:'new-password'});i.oninput=()=>i.value=i.value.replace(/\D/g,'');return i};
+ box.append(el('h3',{textContent:{first:'Set your new password',change:'Change password',forgot:'Forgot password'}[mode]}));
+ let name,old,grand;
+ if(mode!=='first')name=input('Username',{value:user});
+ if(mode==='change')old=input('Current password',{type:'password',inputMode:'numeric'});
+ if(mode==='forgot'){
+  const b=el('button',{type:'button',textContent:'Show my hint'});b.style.marginTop='8px';
+  b.onclick=async()=>{try{const r=await call({action:'passwordHint',username:name.value.trim()});msg.textContent=r.ok?(r.hint?'Your hint: '+r.hint:'No hint is saved for this username.'):'The hint is not available.'}catch(e){msg.textContent='Connect to the internet first.'}};
+  box.append(b);grand=input('Security question: what is your grandfather’s name?',{autocomplete:'off'});
+ }
+ const a=digits('New password (6 digits)'),b=digits('Type the new password again'),hint=input('Password hint (optional, not the password itself)',{maxLength:80});
+ const ok=el('button',{type:'submit',textContent:'Save password'}),no=el('button',{type:'button',textContent:'Cancel',className:'secondary'});
+ const close=v=>{back.remove();done(v)};no.onclick=()=>close(null);
+ ok.style.marginRight='8px';msg.style.color='#b91c1c';box.append(msg,ok,no);back.append(box);document.body.append(back);
+ box.onsubmit=async ev=>{ev.preventDefault();
+  const u=name?name.value.trim():user,p=a.value;
+  if(!u)return msg.textContent='Enter your username.';
+  if(!/^\d{6}$/.test(p)||p===DEFAULT)return msg.textContent=errors.weak;
+  if(p!==b.value)return msg.textContent='The two new passwords are not the same.';
+  ok.disabled=true;msg.textContent='Saving...';
+  try{
+   const body={newPassword:p,hint:hint.value.trim()};
+   const r=await call(mode==='forgot'?Object.assign(body,{action:'resetPassword',username:u,grand:grand.value}):Object.assign(body,{action:'changePassword',auth:{u,p:old?old.value.trim():current}}));
+   if(r.ok){remember(u,p);return close(p)}
+   msg.textContent=errors[r.error]||'Cloud error. Tell your teacher.';
+  }catch(e){msg.textContent='No internet. Connect, then try again.'}
+  ok.disabled=false};
+})}
+window.wgssPassword=async mode=>{
+ if(await dialog(mode,val('loginUser'),'')){alert('Password changed. Log in with your new password.');window.allowUnload=true;location.reload()}
+};
+const login=window.authenticateStudentWithCameraPhoto;
+window.authenticateStudentWithCameraPhoto=async()=>{
+ const u=val('loginUser'),p=val('loginPass'),err=document.getElementById('loginError');
+ const say=t=>{err.style.color='red';err.textContent=t;return null};
+ /* default or non 6-digit password: a new one must be set before anything opens */
+ if(u&&p&&(p===DEFAULT||!/^\d{6}$/.test(p))){
+  let r;try{r=await call({action:'ping',auth:{u,p}})}catch(e){return say('Connect to the internet to set your new password.')}
+  if(r.ok){const next=await dialog('first',u,p);if(!next)return say('You must set a new password to continue.');document.getElementById('loginPass').value=next}
+ }
+ const stu=await login();
+ if(stu)remember(stu.username,stu.password);
+ return stu;
+};
+})();
+</script>
 </body>
 </html>

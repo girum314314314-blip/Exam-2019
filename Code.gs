@@ -23,6 +23,9 @@ function doPost(e) {
       if (blocked_(body)) return json_({ ok: false, error: 'auth' });
       return session_(action, body);
     }
+    // "Forgot password" works without a login, so it comes before the login block
+    const help = passwordRoute_(body, lock);
+    if (help) return help;
     if (blocked_(body)) return json_({ ok: false, error: 'auth' });
     // Student submissions are queued, so students don't wait for each other
     if (!body.key && action === 'save') return queueSave_(body);
@@ -83,6 +86,7 @@ function student_(action, body) {
   const mine = function (r) { return String(r.username || r.leaderUsername) === String(me.username); };
 
   if (action === 'ping') return json_({ ok: true });
+  if (action === 'changePassword') return setPassword_(data, me, body);
 
   if (action === 'load') {
     const out = Object.assign({}, data);
@@ -95,7 +99,8 @@ function student_(action, body) {
     out.classmates = (data.students || []).filter(function (s) {
       return String(s.grade) === String(me.grade) && s.active !== false;
     }).map(function (s) {
-      return { username: String(s.username), name: [s.first, s.father, s.grand].filter(Boolean).join(' ') };
+      // No grandfather name here: it is the answer to the password security question
+      return { username: String(s.username), name: [s.first, s.father].filter(Boolean).join(' ') };
     });
     // Students never receive the exam answer key
     out.questions = (data.questions || []).map(function (q) {
@@ -318,6 +323,7 @@ function mergeInbox_() {
 
 /** An admin save must not erase submissions that arrived in the meantime. */
 function keepRecords_(incoming, current) {
+  keepPasswords_(incoming, current);
   if (!current) return;
   const gone = incoming.deleted || {};
   OWN_LISTS.forEach(function (k) {
@@ -401,4 +407,64 @@ function dailyBackup() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ===== Added: student password change, hint and security question ===== */
+function setPassword_(data, student, body) {
+  const pw = String(body.newPassword || '');
+  const hint = String(body.hint || '').trim().slice(0, 80);
+  if (!/^\d{6}$/.test(pw) || pw === '123456' || pw === String(student.password)) {
+    return json_({ ok: false, error: 'weak' });
+  }
+  const digits = hint.replace(/\D/g, '');
+  for (let i = 0; i <= 2; i++) {
+    if (digits.indexOf(pw.substr(i, 4)) >= 0) return json_({ ok: false, error: 'hint' });
+  }
+  student.password = pw;
+  student.pwHint = hint;
+  student.pwAt = Math.max(Date.now(), (student.pwAt || 0) + 1);
+  data.updatedAt = Date.now();
+  write_(DATA_FILE, data);
+  CacheService.getScriptCache().removeAll(['login_' + student.username, 'fail_' + student.username]);
+  return json_({ ok: true });
+}
+
+function passwordHelp_(action, body) {
+  const user = String(body.username || '').trim();
+  const data = read_(DATA_FILE);
+  const s = data && (data.students || []).find(function (x) {
+    return String(x.username) === user && x.active !== false;
+  });
+  if (action === 'passwordHint') return json_({ ok: true, hint: (s && s.pwHint) || '' });
+  const cache = CacheService.getScriptCache(), key = 'reset_' + user;
+  const tries = Number(cache.get(key));
+  if (tries >= 5) return json_({ ok: false, error: 'wait' });
+  const clean = function (v) { return String(v || '').replace(/\s+/g, ' ').trim().toUpperCase(); };
+  if (!s || !clean(s.grand) || clean(s.grand) !== clean(body.grand)) {
+    cache.put(key, String(tries + 1), 3600);
+    return json_({ ok: false, error: 'answer' });
+  }
+  return setPassword_(data, s, body);
+}
+
+/* Returns a reply for "Forgot password" requests, or null for every other request. */
+function passwordRoute_(body, lock) {
+  if (body.key || (body.action !== 'passwordHint' && body.action !== 'resetPassword')) return null;
+  lock.waitLock(25000);
+  return passwordHelp_(body.action, body);
+}
+
+/* A password the student changed must survive an older copy on the admin computer. */
+function keepPasswords_(incoming, current) {
+  if (!current) return;
+  const old = {};
+  (current.students || []).forEach(function (s) { old[s.id] = s; });
+  (incoming.students || []).forEach(function (s) {
+    const c = old[s.id];
+    if (c && (c.pwAt || 0) > (s.pwAt || 0)) {
+      s.password = c.password;
+      s.pwHint = c.pwHint;
+      s.pwAt = c.pwAt;
+    }
+  });
 }

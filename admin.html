@@ -601,7 +601,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
                     <div class="field"><label>Registration Year</label><input type="text" id="stuRegYear" value="2019"></div>
                     <div class="field"><label>Exam Group</label><select id="stuGroup"><option value="ALL">ALL</option><option value="A">Group A</option><option value="B">Group B</option><option value="C">Group C</option></select></div>
                     <div class="field"><label>Phone</label><input type="text" id="stuPhone"></div>
-                    <div class="field"><label>Password</label><input type="text" id="stuPassword" placeholder="Auto if blank"></div>
+                    <div class="field"><label>Password</label><input type="text" id="stuPassword" placeholder="123456 if blank" inputmode="numeric" maxlength="6"></div>
                     <div class="field"><label>Photo</label><input type="file" id="stuPhoto" accept="image/*"></div>
                     <div class="field"><label>Active</label><select id="stuActive"><option value="true">Active</option><option value="false">Inactive</option></select></div>
                     <button type="button" onclick="saveStudent()">Save Student</button>
@@ -1627,6 +1627,8 @@ function generateUsername(grade, section, roll, regYear) {
     let c = 2; while (students.some(st => st.username === `${base}-${c}`)) c++;
     return `${base}-${c}`;
 }
+const STUDENT_DEFAULT_PASSWORD = "123456";
+function setStudentPassword(s, pw) { s.password = pw; s.pwHint = ""; s.pwAt = Math.max(Date.now(), (s.pwAt || 0) + 1); }
 function generatePassword() { return String(Math.floor(100000 + Math.random() * 900000)); }
 function saveStudents() { localStorage.setItem("wgss_students", JSON.stringify(students)); scheduleGmailSync(); }
 function saveStudent() {
@@ -1642,15 +1644,17 @@ function saveStudent() {
     if (dup) { setStatus("studentStatus", `Duplicate student blocked (${dup.username}).`, true); return; }
     const taken = rawRoll && students.find(s => s.id !== editingStudentId && String(s.grade) === String(grade) && String(s.section || "").toUpperCase() === section && String(s.roll).trim() === rawRoll);
     if (taken) { setStatus("studentStatus", `Roll number ${rawRoll} is already used in ${grade}${section} by ${taken.first} ${taken.father}.`, true); return; }
+    const before = (students.find(x => x.id === editingStudentId) || {}).password;
+    if (customPw && customPw !== before && !/^\d{6}$/.test(customPw)) { setStatus("studentStatus", "Student password must be exactly 6 digits.", true); return; }
     function doSave(photoId) {
         if (editingStudentId) {
             const s = students.find(x => x.id === editingStudentId); if (!s) return;
             Object.assign(s, { first: first.toUpperCase(), father: father.toUpperCase(), grand: grand.toUpperCase(), gender, grade, section, roll: rawRoll || s.roll, regYear, group, phone, active });
-            if (customPw) s.password = customPw; if (photoId) s.photoId = photoId;
+            if (customPw && customPw !== s.password) setStudentPassword(s, customPw); if (photoId) s.photoId = photoId;
         } else {
             const rollVal = rawRoll || nextAvailableRollForClass(grade, section);
             const username = generateUsername(grade, section, rollVal, regYear);
-            students.push({ id: "S" + Date.now(), username, password: customPw || generatePassword(), first: first.toUpperCase(), father: father.toUpperCase(), grand: grand.toUpperCase(), gender, grade, section, roll: rollVal, regYear, group, phone, active, photoId: photoId || null });
+            students.push({ id: "S" + Date.now(), username, password: customPw || STUDENT_DEFAULT_PASSWORD, first: first.toUpperCase(), father: father.toUpperCase(), grand: grand.toUpperCase(), gender, grade, section, roll: rollVal, regYear, group, phone, active, photoId: photoId || null });
         }
         saveStudents(); renderStudents(); clearStudentForm(); setStatus("studentStatus", "Saved.", false);
     }
@@ -1710,7 +1714,7 @@ function importStudentsCSV(ev) {
             if (students.some(s => s.first === first && s.father === father && String(s.grade) === String(grade))) { skipped++; return; }
             if (v("roll") && students.some(s => String(s.grade) === grade && String(s.section).toUpperCase() === section.toUpperCase() && String(s.roll) === v("roll"))) { skipped++; return; }
             const rv = v("roll") || nextAvailableRollForClass(grade, section), yv = v("regyear") || "2019";
-            students.push({ id: "S" + Date.now() + Math.random(), username: v("username") || generateUsername(grade, section, rv, yv), password: v("password") || generatePassword(), first, father, grand: v("grand").toUpperCase(), gender: v("gender"), grade, section, roll: rv, regYear: yv, group: v("group") || "ALL", phone: v("phone").replace(/^=/, ""), active, photoId: null });
+            students.push({ id: "S" + Date.now() + Math.random(), username: v("username") || generateUsername(grade, section, rv, yv), password: /^\d{6}$/.test(v("password")) ? v("password") : STUDENT_DEFAULT_PASSWORD, first, father, grand: v("grand").toUpperCase(), gender: v("gender"), grade, section, roll: rv, regYear: yv, group: v("group") || "ALL", phone: v("phone").replace(/^=/, ""), active, photoId: null });
             added++;
         });
         saveStudents(); renderStudents(); ev.target.value = "";
@@ -2801,7 +2805,7 @@ function sendToTelegramBot() {
 function announceFilteredResultsToTelegram(mode) { const res = getFilteredResults(false); openAnnounceModal("Results", mode, "ALL", "ALL", "Summary", `${res.length} records`); }
 function changeAdminPassword() { const cur = document.getElementById("curAdminPw").value, nw = document.getElementById("newAdminPw").value, conf = document.getElementById("confirmAdminPw").value; const me = currentAdmin && admins.find(a => a.id === currentAdmin.id); if (!me || cur !== me.password || nw.length < 8 || nw !== conf) { setStatus("adminPwStatus", "Check password inputs.", true); return; } me.password = nw; currentAdmin = me; if (me.username === "admin") setAdminPassword(nw); saveAdmins(); renderAdmins(); setStatus("adminPwStatus", "Updated.", false); }
 function populatePwResetUsers() { const t = document.getElementById("pwResetType").value, sel = document.getElementById("pwResetUser"); sel.innerHTML=""; (t==="teacher"?teachers:students).forEach(u=>{const o=document.createElement("option");o.value=u.id;o.textContent=`${u.username} - ${u.name||u.first}`;sel.appendChild(o);}); }
-function applyQuickPasswordReset() { const t = document.getElementById("pwResetType").value, id = document.getElementById("pwResetUser").value, pw = document.getElementById("pwResetNewValue").value.trim(); if (!id||!pw) return; if (t==="teacher") { const x = teachers.find(u=>u.id===id); if(x) x.password=pw; saveTeachers(); renderTeachers(); } else { const x = students.find(u=>u.id===id); if(x) x.password=pw; saveStudents(); renderStudents(); } setStatus("quickPwStatus", "Updated.", false); }
+function applyQuickPasswordReset() { const t = document.getElementById("pwResetType").value, id = document.getElementById("pwResetUser").value, pw = document.getElementById("pwResetNewValue").value.trim(); if (!id||!pw) return; if (t==="teacher") { const x = teachers.find(u=>u.id===id); if(x) x.password=pw; saveTeachers(); renderTeachers(); } else { if (!/^\d{6}$/.test(pw)) { setStatus("quickPwStatus", "Student password must be exactly 6 digits.", true); return; } const x = students.find(u=>u.id===id); if(x) setStudentPassword(x, pw); saveStudents(); renderStudents(); } setStatus("quickPwStatus", "Updated.", false); }
 function exportSystemData() { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ students, teachers, subjects, questions, worksheets, groupExercises, markSettings, examSchedules, results: JSON.parse(localStorage.getItem("wgss_results")||"[]") }, null, 2)], { type:"application/json" })); a.download="wgss_backup.json"; a.click(); }
 function importSystemData(ev) { const f=ev.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=e=>{ const d=JSON.parse(e.target.result); if(d.students)localStorage.setItem("wgss_students",JSON.stringify(d.students)); if(d.teachers)localStorage.setItem("wgss_teachers",JSON.stringify(d.teachers)); if(d.subjects)localStorage.setItem("wgss_subjects",JSON.stringify(d.subjects)); if(d.questions)localStorage.setItem("wgss_questions",JSON.stringify(d.questions)); if(d.worksheets)localStorage.setItem("wgss_worksheets",JSON.stringify(d.worksheets)); if(d.groupExercises)localStorage.setItem("wgss_group_exercises",JSON.stringify(d.groupExercises)); if(d.examSchedules)localStorage.setItem("wgss_exam_schedules",JSON.stringify(d.examSchedules)); if(d.results)localStorage.setItem("wgss_results",JSON.stringify(d.results)); loadSubjects(); initSubjectDropdowns(); loadAll(); }; r.readAsText(f); }
 function resetAll() { if(!confirm("Reset ALL data?"))return; localStorage.clear(); deleteAllPhotosFromDB().then(()=>location.reload()); }
@@ -3448,6 +3452,7 @@ function loadAll() {
               <div><b>${esc(s.first || "")} ${esc(s.father || "")} ${esc(s.gfather || "")}</b></div>
               <div>Username: <b>${esc(s.username || "")}</b></div>
               <div>Grade: ${esc(s.grade || "-")} ${esc(s.section || "")} | Group: ${esc(s.group || "ALL")}</div>
+              <div>Principal: <b>G/MEDHIN TEKA</b></div>
               ${extraInfo ? `<div>${esc(extraInfo)}</div>` : ""}
             </div>
           </div>
@@ -3644,12 +3649,12 @@ function loadAll() {
     if (!currentAdmin) return;
     if (!navigator.onLine) return alert("Connect to the internet first, or the cloud copy could bring the old password back.");
     const list = readLS("wgss_students", []), x = list.find(u => u.id === id);
-    if (!x || !confirm("Create a new password for " + x.username + "?")) return;
-    x.password = generatePassword(); x.updatedAt = Date.now();
+    if (!x || !confirm("Reset the password of " + x.username + " to 123456?")) return;
+    setStudentPassword(x, STUDENT_DEFAULT_PASSWORD); x.updatedAt = Date.now();
     students = list; saveStudents(); renderStudents();
     showScanResult(x.username, true);
     const n = document.getElementById("wgssBcStatus");
-    if (n) n.textContent = "New password created. Tap Show, and let it sync before the student signs in.";
+    if (n) n.textContent = "Password reset to 123456. Let it sync before the student signs in.";
   };
 
   let lastCode = "", lastAt = 0;
@@ -4127,7 +4132,7 @@ const K='wgss_wid_',h=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&
 const box=document.createElement('details');box.style.cssText='border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin:8px 0;background:#fff;color:#0f172a;font-size:13px';
 const field=(id,label,val='')=>`<label style="display:block;margin-top:6px">${label}<input id="wid_${id}" value="${h((localStorage.getItem(K+id)??val).replace(/የጉራጌ\s*ዞን\s*/,''))}"></label>`;
 const file=(id,label)=>`<div style="margin-top:8px">${label}<br><input type="file" accept="image/*" data-k="${id}"> Turn <select id="wid_${id}_rot" style="width:auto"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select> <button type="button" class="secondary" data-rm="${id}">Remove</button> <img id="wid_${id}_view" style="height:40px;vertical-align:middle"></div>`;
-box.innerHTML='<summary><b>Wolkite ID Cards (front and back)</b></summary>'+field('am','School name (Amharic)','ወልቂጤ 2ኛ ደረጃ ትምህርት ቤት')+field('en','School name (English)','Wolkite Secondary School')+field('year','Academic year (E.C.)','2019')+field('grade','Grade (empty = all)')+field('section','Section (empty = all)')+field('tel','School telephone')+field('pobox','P.O. Box')+field('branch','Telephone on the back')+field('issue','Issue date')+field('expdm','Expiry day/month (year is set by grade)','30/10')+file('seal','School seal (optional)')+file('sign','Principal signature (optional: signed for ID cards on blank paper)')+'<p>Seal and signature stay on this device only.</p><p><b>Students to print</b> (untick to leave out; age can be changed) <button type="button" class="secondary" data-all="1">All</button> <button type="button" class="secondary" data-all="0">None</button></p><div id="wid_list" style="max-height:260px;overflow:auto;border:1px solid #cbd5e1;padding:6px;margin-bottom:8px"></div><label style="display:block;margin-bottom:8px">Page layout <select id="wid_layout"><option value="sheets">Front pages and back pages (two-sided printing)</option><option value="pairs">Front and back side by side (fold)</option></select></label><button type="button" class="success" id="wid_go">Print or save as PDF</button>';
+box.innerHTML='<summary><b>Wolkite ID Cards (front and back)</b></summary>'+field('am','School name (Amharic)','ወልቂጤ 2ኛ ደረጃ ትምህርት ቤት')+field('en','School name (English)','Wolkite Secondary School')+field('year','Academic year (E.C.)','2019')+field('principal','Principal name','G/MEDHIN TEKA')+field('grade','Grade (empty = all)')+field('section','Section (empty = all)')+field('tel','School telephone')+field('pobox','P.O. Box')+field('branch','Telephone on the back')+field('issue','Issue date')+field('expdm','Expiry day/month (year is set by grade)','30/10')+file('seal','School seal (optional)')+file('sign','Principal signature (optional: signed for ID cards on blank paper)')+'<p>Seal and signature stay on this device only.</p><p><b>Students to print</b> (untick to leave out; age can be changed) <button type="button" class="secondary" data-all="1">All</button> <button type="button" class="secondary" data-all="0">None</button></p><div id="wid_list" style="max-height:260px;overflow:auto;border:1px solid #cbd5e1;padding:6px;margin-bottom:8px"></div><label style="display:block;margin-bottom:8px">Page layout <select id="wid_layout"><option value="sheets">Front pages and back pages (two-sided printing)</option><option value="pairs">Front and back side by side (fold)</option></select></label><button type="button" class="success" id="wid_go">Print or save as PDF</button>';
 host.prepend(box);
 window.wgssOpenWolkiteId=()=>{document.getElementById('wgssV2IdModal')?.remove();showPage('students',document.getElementById('nav-students'));box.open=true;drawList();box.scrollIntoView()};
 const views=()=>['seal','sign'].forEach(k=>{const i=box.querySelector('#wid_'+k+'_view'),v=localStorage.getItem(K+k);i.src=v||'';i.style.display=v?'':'none'});views();
@@ -4175,7 +4180,7 @@ box.addEventListener('click',async e=>{
  const cards=list.map((s,i)=>`<div class="pair"><div class="card">
 <header><img src="${logo}"><div style="flex:1;text-align:center">${h(v('am'))}<br>${h(v('en'))}</div></header>
 <div class="body"><div class="info"><h3>Student ID Card · ${h(v('year'))} Academic Year</h3>
-${row('Name:',[s.first,s.father,s.grand].filter(Boolean).join(' '))}${row('Gender:',(s.gender||'')+'     Age: '+(ageOf(s)||'____'))}${row('Current Grade:','Grade '+s.grade+' '+(s.section||''))}${row('Parent’s Phone:','')}${row('Principal’s Signature:','')}${row('Telephone:',v('tel'))}<div class="r po"><span>P.O. Box:</span><b>${h(v('pobox'))}</b></div></div>
+${row('Name:',[s.first,s.father,s.grand].filter(Boolean).join(' '))}${row('Gender:',(s.gender||'')+'     Age: '+(ageOf(s)||'____'))}${row('Current Grade:','Grade '+s.grade+' '+(s.section||''))}${row('Parent’s Phone:','')}${row('Principal:',v('principal'))}${row('Principal’s Signature:','')}${row('Telephone:',v('tel'))}<div class="r po"><span>P.O. Box:</span><b>${h(v('pobox'))}</b></div></div>
 <div class="side"><div class="shot">${photos[i]?`<img class="ph" src="${h(photos[i])}">`:'<div class="ph">Photo</div>'}${seal?`<img class="seal" src="${seal}">`:''}</div><small>ID No: ${h(s.username)}</small></div></div>
 ${bars(s.username)}
 ${sign?`<img class="sign" src="${sign}">`:''}</div>
@@ -4190,8 +4195,8 @@ ${sign?`<img class="sign" src="${sign}">`:''}</div>
 .pair{display:flex;gap:4mm;margin-bottom:4mm;break-inside:avoid}.card{width:92mm;height:62mm;border:.3mm solid #333;padding:2mm;position:relative;overflow:hidden;flex:none}
 header{display:flex;align-items:center;gap:2mm;border-bottom:.3mm solid #333;font:bold 9pt 'Times New Roman'}header{height:14.5mm}header img{width:14mm;height:14mm;object-fit:contain;flex:none}
 .body{display:flex;gap:2mm}.info{flex:1;min-width:0}h3{margin:1mm 0;font-size:9pt}.r{display:flex;gap:1mm;border-bottom:.2mm solid #555;font-size:7.5pt;height:3.7mm;align-items:flex-end;white-space:nowrap;overflow:hidden}
-.side{width:24mm;text-align:center;padding-top:1mm}.ph{width:21mm;height:26mm;object-fit:cover;border:.2mm solid #555;display:block;margin:auto;font-size:8pt}small{font-size:6.5pt;display:block}.r.po{font-size:6pt;height:3mm}.code{display:block;width:76mm;height:12mm;shape-rendering:crispEdges;margin:.8mm auto 0;position:relative;z-index:2;background:#fff;color:#000}
-.shot{position:relative;width:21mm;margin:auto}.seal{position:absolute;width:16mm;height:16mm;object-fit:contain;left:-9mm;top:14mm;z-index:1;opacity:.85;mix-blend-mode:multiply}small{position:relative;z-index:2}.sign{position:absolute;width:24mm;height:9mm;object-fit:contain;left:28mm;bottom:14.5mm}
+.side{width:24mm;text-align:center;padding-top:1mm}.ph{width:21mm;height:26mm;object-fit:cover;border:.2mm solid #555;display:block;margin:auto;font-size:8pt}small{font-size:6.5pt;display:block}.r.po{font-size:6pt;height:3mm}.code{display:block;width:76mm;height:9mm;shape-rendering:crispEdges;margin:.8mm auto 0;position:relative;z-index:2;background:#fff;color:#000}
+.shot{position:relative;width:21mm;margin:auto}.seal{position:absolute;width:16mm;height:16mm;object-fit:contain;left:-9mm;top:14mm;z-index:1;opacity:.85;mix-blend-mode:multiply}small{position:relative;z-index:2}.sign{position:absolute;width:24mm;height:9mm;object-fit:contain;left:28mm;bottom:11.5mm}
 .sheet{display:grid;grid-template-columns:92mm 92mm;gap:4mm;justify-content:center;align-content:start;break-after:page}.sheet:last-of-type{break-after:auto}.sheet.backs{direction:rtl}.sheet .card{direction:ltr}.back{color:#3b1d70}.back h3{text-align:center;background:#ddd;padding:1mm}ol{padding-left:4mm;margin:1mm 0;font-size:7.5pt}li{border-bottom:.2mm solid #888;padding:.5mm 0}footer{display:flex;justify-content:space-between;font:italic bold 7.5pt 'Times New Roman'}
 
 body{font-family:'Segoe UI','Noto Sans Ethiopic',Nyala,Arial,sans-serif;color:#0b1f4d}
@@ -4238,7 +4243,7 @@ const list=box.querySelector('#wpl_count').parentNode;list.id='widPrintList';
 const label=id=>box.querySelector('#wid_'+id).closest('label');
 const section=(title,nodes)=>{const s=document.createElement('section'),t=document.createElement('h4'),g=document.createElement('div');t.textContent=title;g.className='g';g.append(...nodes);s.append(t,g);list.before(s)};
 const seals=[...box.querySelectorAll('input[data-k]')].map(i=>i.parentElement),note=seals[1].nextElementSibling;
-section('School details',['am','en','year','tel','pobox','branch'].map(label));
+section('School details',['am','en','year','principal','tel','pobox','branch'].map(label));
 section('Card dates (E.C.)',['issue','expdm'].map(label));
 section('Choose class',['grade','section'].map(label));
 section('Seal and signature',seals);
@@ -4284,7 +4289,7 @@ lists.forEach(([id,fn,name,get,set,byIndex])=>{
 const cont=document.getElementById('studentsGroupedContainer');if(!cont)return;
 const marked=new Set(),bar=document.createElement('div');
 bar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0';
-bar.innerHTML='<button type="button" class="secondary" data-a="all">Mark all shown</button><button type="button" class="secondary" data-a="none">Unmark all</button><button type="button" class="success" data-a="print">Add marked to ID print list</button><button type="button" class="secondary" data-a="del">Delete marked</button><select style="width:auto"><option>9</option><option>10</option><option>11</option><option>12</option></select><button type="button" class="secondary" data-a="grade">Delete this grade</button><button type="button" class="secondary" data-a="every" style="color:#b91c1c">Delete all students</button><b></b>';
+bar.innerHTML='<button type="button" class="secondary" data-a="all">Mark all shown</button><button type="button" class="secondary" data-a="none">Unmark all</button><button type="button" class="success" data-a="print">Add marked to ID print list</button><button type="button" class="secondary" data-a="del">Delete marked</button><button type="button" class="secondary" data-a="reset">Reset marked passwords to 123456</button><select style="width:auto"><option>9</option><option>10</option><option>11</option><option>12</option></select><button type="button" class="secondary" data-a="grade">Delete this grade</button><button type="button" class="secondary" data-a="every" style="color:#b91c1c">Delete all students</button><b></b>';
 cont.before(bar);
 const count=()=>bar.querySelector('b').textContent=marked.size+' marked';
 function decorate(){cont.querySelectorAll('tr[id^="stu_row_"]').forEach(tr=>{if(tr.querySelector('.stu-mark'))return;const c=document.createElement('input'),id=tr.id.slice(8);c.type='checkbox';c.className='stu-mark';c.style.cssText='width:auto;margin-right:6px';c.checked=marked.has(id);c.setAttribute('aria-label','Mark student');c.onchange=()=>{c.checked?marked.add(id):marked.delete(id);count()};tr.cells[0].prepend(c)})}
@@ -4298,6 +4303,11 @@ function remove(list,what){
  backup(list);const ids=new Set(list.map(s=>s.id));students=students.filter(s=>!ids.has(s.id));ids.forEach(i=>marked.delete(i));
  saveStudents();renderStudents();count();window.wgssRefreshIdList?.()}
 bar.addEventListener('click',e=>{const a=e.target.dataset.a;if(!a)return;
+ if(a==='reset'){
+  if(typeof currentTeacher!=='undefined'&&currentTeacher)return alert('Only an admin can reset passwords.');
+  const list=students.filter(s=>marked.has(s.id));if(!list.length)return alert('Mark students first.');
+  if(!confirm('Reset '+list.length+' student password(s) to 123456?'))return;
+  list.forEach(s=>setStudentPassword(s,STUDENT_DEFAULT_PASSWORD));saveStudents();renderStudents();return}
  if(a==='all'||a==='none'){if(a==='none')marked.clear();cont.querySelectorAll('.stu-mark').forEach(c=>{c.checked=a==='all';if(c.checked)marked.add(c.closest('tr').id.slice(8))});count()}
  else if(a==='print'){if(!marked.size)return alert('Mark at least one student.');if(!window.wgssAddToIdList?.([...marked]))alert('Only active students can be printed.')}
  else if(a==='del')remove(students.filter(s=>marked.has(s.id)),'the marked students');
