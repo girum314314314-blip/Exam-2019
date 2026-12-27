@@ -786,6 +786,7 @@ function pullExamDataFromCloud(manual) {
         const data = d.payload;
         if (data.students) localStorage.setItem("wgss_students", JSON.stringify(data.students));
         if (data.questions) localStorage.setItem("wgss_questions", JSON.stringify(data.questions));
+        if (data.questions && d.partial && data.students && data.students[0]) rememberQuestions(data.students[0].username, data.questions);
         if (data.worksheets) localStorage.setItem("wgss_worksheets", JSON.stringify(data.worksheets));
         if (data.groupExercises) localStorage.setItem("wgss_group_exercises", JSON.stringify(data.groupExercises));
         if (data.groupSubmissions) localStorage.setItem("wgss_group_submissions", JSON.stringify(mergeById(data.groupSubmissions, JSON.parse(localStorage.getItem("wgss_group_submissions")||"[]"))));
@@ -836,7 +837,7 @@ async function importEncryptedWgssFromFile(ev) {
     try {
         const pkg = await decryptWgssPackageText(await f.text());
         if (pkg.students) localStorage.setItem("wgss_students", JSON.stringify(pkg.students));
-        if (pkg.questions) localStorage.setItem("wgss_questions", JSON.stringify(pkg.questions));
+        if (pkg.questions) localStorage.setItem("wgss_questions", JSON.stringify(pkg.questions)), localStorage.removeItem("wgss_q_ids");
         if (pkg.worksheets) localStorage.setItem("wgss_worksheets", JSON.stringify(pkg.worksheets));
         if (pkg.groupExercises) localStorage.setItem("wgss_group_exercises", JSON.stringify(pkg.groupExercises));
         if (pkg.examSchedules) localStorage.setItem("wgss_exam_schedules", JSON.stringify(pkg.examSchedules));
@@ -855,7 +856,7 @@ async function importEncryptedWgssFromFile(ev) {
                 const r = await fetch(p.get("pkg").trim() + "?t=" + Date.now());
                 const pkg = await decryptWgssPackageText(await r.text());
                 if (pkg.students) localStorage.setItem("wgss_students", JSON.stringify(pkg.students));
-                if (pkg.questions) localStorage.setItem("wgss_questions", JSON.stringify(pkg.questions));
+                if (pkg.questions) localStorage.setItem("wgss_questions", JSON.stringify(pkg.questions)), localStorage.removeItem("wgss_q_ids");
                 if (pkg.worksheets) localStorage.setItem("wgss_worksheets", JSON.stringify(pkg.worksheets));
                 if (pkg.groupExercises) localStorage.setItem("wgss_group_exercises", JSON.stringify(pkg.groupExercises));
                 if (pkg.examSchedules) localStorage.setItem("wgss_exam_schedules", JSON.stringify(pkg.examSchedules));
@@ -867,9 +868,30 @@ async function importEncryptedWgssFromFile(ev) {
     });
 })();
 
+/* Shared devices: one question bank, plus the list of question ids each student may open */
+function rememberQuestions(user, list) {
+    try {
+        const bank = JSON.parse(localStorage.getItem("wgss_q_bank") || "{}"), ids = JSON.parse(localStorage.getItem("wgss_q_ids") || "{}");
+        const key = q => String(q.id || JSON.stringify([q.grade, q.subject, q.section, q.group, q.testSet, q.type, q.question, q.A, q.B, q.C, q.D, q.imageId]));
+        list.forEach(q => bank[key(q)] = q);
+        ids[user] = list.map(key);
+        const used = new Set(Object.values(ids).flat().map(String));
+        Object.keys(bank).forEach(id => { if (!used.has(id)) delete bank[id]; });
+        localStorage.setItem("wgss_q_bank", JSON.stringify(bank));
+        localStorage.setItem("wgss_q_ids", JSON.stringify(ids));
+    } catch (e) { console.warn("Questions not kept for offline use", e); }
+}
+function questionsFor(user, fallback) {
+    try {
+        const ids = JSON.parse(localStorage.getItem("wgss_q_ids") || "{}")[user];
+        const bank = JSON.parse(localStorage.getItem("wgss_q_bank") || "{}");
+        return ids ? ids.map(id => bank[id]).filter(Boolean) : fallback;
+    } catch (e) { return fallback; }
+}
 function loadData() {
     students = JSON.parse(localStorage.getItem("wgss_students") || "[]");
     questions = JSON.parse(localStorage.getItem("wgss_questions") || "[]");
+    questions = questionsFor(document.getElementById("loginUser")?.value.trim(), questions);
     markSettings = JSON.parse(localStorage.getItem("wgss_mark_settings") || '{"tfMark":1,"mcMark":1}');
     examMasterEnabled = localStorage.getItem("wgss_exam_master_enabled") !== "false";
     examSchedules = JSON.parse(localStorage.getItem("wgss_exam_schedules") || "[]");
@@ -2102,7 +2124,7 @@ const DEFAULT='123456';
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const val=id=>document.getElementById(id)?.value.trim()||'';
 const call=async body=>(await window.wgssGuard.send(getExamCloudUrl(),body)).json();
-const errors={auth:'Username or current password is wrong. After many tries, wait 10 minutes.',answer:'Username or grandfather name is wrong.',wait:'Too many wrong answers. Wait 1 hour or ask your teacher.',weak:'Choose 6 digits that are not 123456 and not your old password.',hint:'The hint must not show your password.'};
+const errors={teacher:'Ask your teacher to reset your password.',auth:'Username or current password is wrong. After many tries, wait 10 minutes.',answer:'Username or grandfather name is wrong.',wait:'Too many wrong answers. Wait 1 hour or ask your teacher.',weak:'Choose 6 digits that are not 123456 and not your old password.',hint:'The hint must not show your password.'};
 /* keep what is stored on this device in step with the new password */
 function remember(u,p){
  const fix=s=>{if(s&&s.username===u)s.password=p};

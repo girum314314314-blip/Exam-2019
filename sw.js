@@ -1,4 +1,4 @@
-const C='wgss-v2';
+const C='wgss-v3';
 const FILES=['exam.html','admin.html','wolkite.jpeg','Wolkite School_ A Brighter Future.webp','https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'];
 const CDN=['cdn.jsdelivr.net','cdnjs.cloudflare.com','unpkg.com'];
 self.addEventListener('install',e=>{self.skipWaiting();

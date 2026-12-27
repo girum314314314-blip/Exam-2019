@@ -52,7 +52,10 @@ function admin_(action, body) {
   if (action === 'ping') return json_({ ok: true });
   if (action === 'load') {
     mergeInbox_();
-    return json_({ ok: true, payload: read_(DATA_FILE) });
+    const all = read_(DATA_FILE);
+    // also cleans submissions stored before this update
+    if (all) OWN_LISTS.forEach(function (k) { if (all[k]) all[k] = clean_(all[k]); });
+    return json_({ ok: true, payload: all });
   }
   if (action === 'save') {
     if (!body.payload) throw new Error('No data received');
@@ -103,7 +106,7 @@ function student_(action, body) {
       return { username: String(s.username), name: [s.first, s.father].filter(Boolean).join(' ') };
     });
     // Students never receive the exam answer key
-    out.questions = (data.questions || []).map(function (q) {
+    out.questions = openQuestions_(data, me).map(function (q) {
       const copy = Object.assign({}, q);
       delete copy.correct;
       return copy;
@@ -286,8 +289,23 @@ function queueSave_(body) {
   });
   if (!me) return fail_(auth.u);
   folder_(INBOX_FOLDER).createFile(Utilities.getUuid() + '.json',
-    JSON.stringify({ user: String(me.username), payload: body.payload || {} }), 'text/plain');
+    JSON.stringify({ user: String(me.username), received: Date.now(), payload: body.payload || {} }), 'text/plain');
   return json_({ ok: true });
+}
+
+/** Makes student-typed text harmless before the admin page displays it. */
+function clean_(v) {
+  if (typeof v === 'string') {
+    const safe = { '<': '‹', '>': '›', '"': '”', "'": '’', '`': '‘', '&': '＆', '\\': '＼' };
+    return v.replace(/[<>"'`&\\]/g, function (c) { return safe[c]; });
+  }
+  if (Array.isArray(v)) return v.map(clean_);
+  if (v && typeof v === 'object') {
+    const out = {};
+    Object.keys(v).forEach(function (k) { out[clean_(k)] = clean_(v[k]); });
+    return out;
+  }
+  return v;
 }
 
 /** Call only while holding the script lock. */
@@ -308,9 +326,15 @@ function mergeInbox_() {
         if (!rec.id || !owner(rec) || gone[k + ':' + rec.id] > 0) return;
         const i = list.findIndex(function (x) { return x.id === rec.id; });
         if (i >= 0 && (!owner(list[i]) || (rec.updatedAt || 0) < (list[i].updatedAt || 0))) return;
-        if (k === 'results') checkScore_(rec, data);
-        if (i < 0) list.push(rec);
-        else list[i] = rec;
+        if (k === 'results') {
+          // One submission per student per exam; a marked result cannot be replaced
+          if (i >= 0 || list.some(function (x) { return owner(x) && rec.scheduleId && x.scheduleId === rec.scheduleId; })) return;
+          rec.receivedAt = item.received || Date.now();
+          checkScore_(rec, data);
+        }
+        const safe = clean_(rec);
+        if (i < 0) list.push(safe);
+        else list[i] = safe;
       });
       data[k] = list;
     });
@@ -337,44 +361,81 @@ function keepRecords_(incoming, current) {
   });
 }
 
-/** Re-marks an exam with the teacher's answer key and labels a score that differs. */
+/** The cloud, not the student's device, decides which questions belong to an exam. */
+function examPool_(data, stu, sc) {
+  const clean = function (v) { return String(v || '').toUpperCase().replace(/\s+/g, ''); };
+  const set = String(sc.testSet || 'ALL').toUpperCase(), group = stu.group || 'ALL';
+  return (data.questions || []).filter(function (q) {
+    const sec = clean(q.section);
+    const inSec = !sec || sec === 'ALL' || sec.split(',').some(function (w) {
+      return w === clean(stu.section) || w === clean(stu.grade) + clean(stu.section);
+    });
+    return inSec && String(q.grade) === String(sc.grade) && q.subject === sc.subject &&
+      ((q.group || 'ALL') === 'ALL' || q.group === group) &&
+      (set === 'ALL' || String(q.testSet || 'ALL').toUpperCase() === set);
+  });
+}
+
+/** Only questions of exams open now (or starting within 15 minutes). */
+function openQuestions_(data, me) {
+  if (data.examMasterEnabled === false) return [];
+  const now = Date.now(), open = [];
+  (data.examSchedules || []).forEach(function (sc) {
+    if (!sc.active || String(sc.grade) !== String(me.grade)) return;
+    if (sc.section && sc.section !== 'ALL' && String(sc.section).toUpperCase() !== String(me.section || '').toUpperCase()) return;
+    if (sc.scheduleMode === 'window') {
+      if (sc.startAt && now < new Date(sc.startAt).getTime() - 15 * 60000) return;
+      if (sc.endAt && now > new Date(sc.endAt).getTime()) return;
+    }
+    examPool_(data, me, sc).forEach(function (q) { if (open.indexOf(q) < 0) open.push(q); });
+  });
+  return open;
+}
+
+function flag_(rec, label) {
+  if (String(rec.examTitle).indexOf('[CHECK') < 0) rec.examTitle = (rec.examTitle || rec.subject) + ' [CHECK ' + label + ']';
+}
+
+/** Marks an exam from the teacher's question bank and answer key. */
 function checkScore_(rec, data) {
-  if (!rec.questions || !rec.answers) return;
+  const stu = (data.students || []).find(function (s) { return String(s.username) === String(rec.username); });
+  const sc = (data.examSchedules || []).find(function (x) { return x.id === rec.scheduleId; });
+  const pool = stu && sc ? examPool_(data, stu, sc) : [];
+  if (!pool.length) { // unknown exam: the teacher must mark it
+    rec.score = 0; rec.total = 0; rec.percent = 0;
+    flag_(rec, 'SCORE');
+    return;
+  }
   const marks = data.markSettings || { tfMark: 1, mcMark: 1 };
   const text = function (q, letter) {
     return String(q.type !== 'TF' && q[letter] !== undefined ? q[letter] : letter).trim().toUpperCase();
   };
-  const pending = rec.pending || rec.questions.some(function (q) { return !q.correct; });
+  const sent = rec.questions || [], answers = rec.answers || [], used = {};
   let score = 0, total = 0;
-  for (let i = 0; i < rec.questions.length; i++) {
-    const q = rec.questions[i];
-    const keys = (data.questions || []).filter(function (m) { return m.question === q.question; });
-    if (!keys.length) { // question was edited or deleted: the teacher must mark it
-      if (pending && String(rec.examTitle).indexOf('[CHECK') < 0) rec.examTitle += ' [CHECK SCORE]';
+  pool.forEach(function (key) {
+    const mark = Number(key.type === 'TF' ? marks.tfMark : marks.mcMark);
+    total += mark;
+    for (let i = 0; i < sent.length; i++) {
+      const q = sent[i];
+      if (used[i] || q.question !== key.question) continue;
+      if (key.type !== 'TF' && !['A', 'B', 'C', 'D'].every(function (l) {
+        return ['A', 'B', 'C', 'D'].some(function (m) { return text(q, l) === text(key, m); });
+      })) continue;
+      used[i] = true;
+      const right = text(key, key.correct);
+      q.correct = key.type === 'TF' ? key.correct : ['A', 'B', 'C', 'D'].filter(function (l) { return text(q, l) === right; })[0];
+      if (answers[i] && text(q, answers[i]) === right) score += mark;
       return;
     }
-    const mark = Number(q.type === 'TF' ? marks.tfMark : marks.mcMark);
-    total += mark;
-    if (pending) {
-      const right = text(keys[0], keys[0].correct);
-      q.correct = q.type === 'TF' ? keys[0].correct : ['A', 'B', 'C', 'D'].filter(function (l) { return text(q, l) === right; })[0];
-    }
-    const answer = rec.answers[i];
-    if (answer && keys.some(function (m) { return text(m, m.correct) === text(q, answer); })) {
-      score += mark;
-    }
-  }
-  if (pending) {
-    rec.score = score;
-    rec.total = total;
-    rec.percent = total > 0 ? Math.round(score / total * 100) : 0;
-    rec.pending = false;
-    rec.updatedAt = Date.now();
-    return;
-  }
-  if (Math.abs(score - Number(rec.score)) > 0.001 && String(rec.examTitle).indexOf('[CHECK') < 0) {
-    rec.examTitle = (rec.examTitle || rec.subject) + ' [CHECK SCORE: ' + score + ']';
-  }
+  });
+  if (Object.keys(used).length !== pool.length || sent.length !== pool.length) flag_(rec, 'SCORE');
+  // Sent after the exam closed (10 minutes allowed). Offline submissions can also show this.
+  if (sc.scheduleMode === 'window' && sc.endAt && rec.receivedAt > new Date(sc.endAt).getTime() + 600000) flag_(rec, 'LATE');
+  rec.score = score;
+  rec.total = total;
+  rec.percent = total > 0 ? Math.round(score / total * 100) : 0;
+  rec.pending = false;
+  rec.updatedAt = rec.updatedAt || Date.now();
 }
 
 /** Run once from the editor to start the daily backup. */
@@ -412,7 +473,7 @@ function dailyBackup() {
 /* ===== Added: student password change, hint and security question ===== */
 function setPassword_(data, student, body) {
   const pw = String(body.newPassword || '');
-  const hint = String(body.hint || '').trim().slice(0, 80);
+  const hint = clean_(String(body.hint || '').trim().slice(0, 80));
   if (!/^\d{6}$/.test(pw) || pw === '123456' || pw === String(student.password)) {
     return json_({ ok: false, error: 'weak' });
   }
@@ -430,21 +491,15 @@ function setPassword_(data, student, body) {
 }
 
 function passwordHelp_(action, body) {
+  // Grandfather names are known to classmates, so only the teacher resets passwords
+  if (action === 'resetPassword') return json_({ ok: false, error: 'teacher' });
   const user = String(body.username || '').trim();
   const data = read_(DATA_FILE);
   const s = data && (data.students || []).find(function (x) {
     return String(x.username) === user && x.active !== false;
   });
   if (action === 'passwordHint') return json_({ ok: true, hint: (s && s.pwHint) || '' });
-  const cache = CacheService.getScriptCache(), key = 'reset_' + user;
-  const tries = Number(cache.get(key));
-  if (tries >= 5) return json_({ ok: false, error: 'wait' });
-  const clean = function (v) { return String(v || '').replace(/\s+/g, ' ').trim().toUpperCase(); };
-  if (!s || !clean(s.grand) || clean(s.grand) !== clean(body.grand)) {
-    cache.put(key, String(tries + 1), 3600);
-    return json_({ ok: false, error: 'answer' });
-  }
-  return setPassword_(data, s, body);
+  return json_({ ok: false, error: 'unknown' });
 }
 
 /* Returns a reply for "Forgot password" requests, or null for every other request. */
