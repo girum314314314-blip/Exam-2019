@@ -877,11 +877,14 @@ function isScheduleLiveNow(sc) {
     }
     return true;
 }
-function hasAlreadySubmitted(u, sub, sid) {
-    return JSON.parse(localStorage.getItem("wgss_results") || "[]").some(r => r.username === u && (sid && r.scheduleId ? r.scheduleId === sid : r.subject === sub));
+function hasAlreadySubmitted(u, sc) {
+    // Same schedule, or the same exam published again (same subject and title)
+    const clean = t => String(t || "").replace(/\s*\[CHECK[^\]]*\]/g, "").trim().toLowerCase();
+    return JSON.parse(localStorage.getItem("wgss_results") || "[]").some(r => r.username === u &&
+        ((sc.id && r.scheduleId === sc.id) || (r.subject === sc.subject && clean(r.examTitle) === clean(sc.title))));
 }
 function getMatchingSchedulesForStudent(stu) {
-    return examSchedules.filter(sc => isScheduleLiveNow(sc) && String(sc.grade) === String(stu.grade) && (!sc.section || sc.section === "ALL" || sc.section.toUpperCase() === String(stu.section||"").toUpperCase()) && !hasAlreadySubmitted(stu.username, sc.subject, sc.id));
+    return examSchedules.filter(sc => isScheduleLiveNow(sc) && String(sc.grade) === String(stu.grade) && (!sc.section || sc.section === "ALL" || sc.section.toUpperCase() === String(stu.section||"").toUpperCase()) && !hasAlreadySubmitted(stu.username, sc));
 }
 function getStateStorageKey(u, sc) { return `wgss_exam_state_${u}_${sc.id || sc.subject}`; }
 function getReentryPermissions() { return JSON.parse(localStorage.getItem("wgss_reentry_permissions") || "{}"); }
@@ -1126,7 +1129,11 @@ function renderStudentWorksheetList() {
     document.getElementById("wsCardsContainer").innerHTML = wsAllReleased.map(w => `<div class="question-block"><b>${w.title}</b> (${w.subject}) <button type="button" onclick="openWorksheetWorkspace('${w.id}')">Open</button></div>`).join("") || "<p>No worksheets.</p>";
 }
 function closeWorksheetWorkspace() { wsSelectedWorksheet = null; renderStudentWorksheetList(); }
+function hasSubmittedWorksheet(u, id) {
+    return JSON.parse(localStorage.getItem("wgss_worksheet_submissions")||"[]").some(s => s.username === u && s.worksheetId === id);
+}
 function openWorksheetWorkspace(id) {
+    if (hasSubmittedWorksheet(wsCurrentStudent.username, id)) { wsSelectedWorksheet = null; alert("You have already submitted this worksheet."); return; }
     wsSelectedWorksheet = wsAllReleased.find(w => w.id === id); if (!wsSelectedWorksheet) return;
     const qs = wsSelectedWorksheet.questions || [];
     wsCurrentIndex = 0; wsStudentAnswers = new Array(qs.length).fill(""); wsCheckedFlags = new Array(qs.length).fill(false);
@@ -1176,6 +1183,7 @@ function nextWsQuestion() { saveCurrentWsAnswer(); if (wsCurrentIndex<(wsSelecte
 function checkCurrentWsQuestion() { saveCurrentWsAnswer(); wsCheckedFlags[wsCurrentIndex]=true; const q=wsSelectedWorksheet.questions[wsCurrentIndex]; const b=document.getElementById("wsSingleSolutionBox"); b.classList.remove("hidden"); b.innerHTML=`<b>Answer:</b> ${q.correct}<br><b>Solution:</b> ${q.solution||"-"}`; }
 function submitWorksheetAnswers(e) {
     e.preventDefault(); saveCurrentWsAnswer();
+    if (hasSubmittedWorksheet(wsCurrentStudent.username, wsSelectedWorksheet.id)) { alert("You have already submitted this worksheet."); return; }
     const qs = wsSelectedWorksheet.questions||[]; let score = 0, total = 0;
     const items = qs.map((q, i) => {
         const maxM = q.maxMark || 1; total += maxM;
@@ -1213,6 +1221,7 @@ function openGroupExerciseForm(id) {
 }
 function submitGroupExercise(id) {
     const g = JSON.parse(localStorage.getItem("wgss_group_exercises")||"[]").find(x=>x.id===id); if (!g) return;
+    if (JSON.parse(localStorage.getItem("wgss_group_submissions")||"[]").some(x => x.exerciseId === id && x.leaderUsername === grpCurrentStudent.username)) { alert("You have already submitted this group exercise."); return; }
     const extra = (document.getElementById("grpExtraMember").value||"").trim();
     const answers = (g.questions||[]).map((q,i)=>({ question:q, answer:(document.getElementById("grp_ans_"+i).value||"").trim() }));
     const rec = { id:"GSUB_"+Date.now(), exerciseId:g.id, exerciseTitle:g.title, subject:g.subject, leaderUsername:grpCurrentStudent.username, arrangedMembers:g.arrangedMembers||[], studentAddedMembers:extra.split(",").map(x=>x.trim()).filter(Boolean), answers, maxMark:g.maxMark||10, assignedMark:null, updatedAt:Date.now() };
