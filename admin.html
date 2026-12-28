@@ -1658,7 +1658,7 @@ function saveStudent() {
         }
         saveStudents(); renderStudents(); clearStudentForm(); setStatus("studentStatus", "Saved.", false);
     }
-    if (photoFile) compressImage(photoFile, 300, 0.75, d => { const pid = "P" + Date.now(); savePhotoToDB(pid, d); doSave(pid); });
+    if (photoFile) compressImage(photoFile, 480, 0.85, d => { const pid = "P" + Date.now(); savePhotoToDB(pid, d); doSave(pid); });
     else doSave(editingStudentId ? (students.find(x => x.id === editingStudentId) || {}).photoId : null);
 }
 function renderStudents() {
