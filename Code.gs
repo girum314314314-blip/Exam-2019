@@ -23,6 +23,10 @@ function doPost(e) {
       if (blocked_(body)) return json_({ ok: false, error: 'auth' });
       return session_(action, body);
     }
+    if (!body.key && action === 'faceLogin') {
+      lock.waitLock(25000);
+      return face_(action, body);
+    }
     // "Forgot password" works without a login, so it comes before the login block
     const help = passwordRoute_(body, lock);
     if (help) return help;
@@ -522,4 +526,22 @@ function keepPasswords_(incoming, current) {
       s.pwAt = c.pwAt;
     }
   });
+}
+
+/* Face login: compares the camera reading with the one made from the school photo. */
+function face_(action, body) {
+  const user = String(body.username || '').trim();
+  if (Number(CacheService.getScriptCache().get('fail_' + user)) >= 5) return json_({ ok: false, error: 'wait' });
+  const data = read_(DATA_FILE);
+  const s = data && (data.students || []).find(function (x) {
+    return String(x.username) === user && x.active !== false;
+  });
+  const f = body.face;
+  const valid = s && s.face && s.faceOf === s.photoId && Array.isArray(f) && f.length === 128 && f.every(Number.isFinite);
+  const distance = valid ? Math.sqrt(f.reduce(function (t, n, i) { return t + Math.pow(n - s.face[i], 2); }, 0)) : 9;
+  if (!(distance < 0.45)) {
+    fail_(user);
+    return json_({ ok: false, error: 'face' });
+  }
+  return json_({ ok: true, password: String(s.password) });
 }
