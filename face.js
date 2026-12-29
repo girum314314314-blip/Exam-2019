@@ -4,7 +4,7 @@ let ready;
 const load=()=>ready||(ready=new Promise((ok,no)=>{const s=document.createElement('script');s.src=LIB+'dist/face-api.js';s.onload=ok;s.onerror=no;document.head.append(s)})
  .then(()=>Promise.all(['tinyFaceDetector','faceLandmark68Net','faceRecognitionNet'].map(n=>faceapi.nets[n].loadFromUri(LIB+'model/'))))
  .catch(e=>{ready=null;throw new Error('Face system could not load. Check the internet.')}));
-const read=(img,size=320)=>faceapi.detectAllFaces(img,new faceapi.TinyFaceDetectorOptions({inputSize:size})).withFaceLandmarks().withFaceDescriptors();
+const read=(img,size=224)=>faceapi.detectAllFaces(img,new faceapi.TinyFaceDetectorOptions({inputSize:size})).withFaceLandmarks().withFaceDescriptors();
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 
 let mode=null; // last camera chosen with the switch button
@@ -43,45 +43,103 @@ async function camera(photo,turnCheck=true){
 }
 const button=(text,fn)=>el('button',{type:'button',textContent:text,onclick:async()=>{try{await fn()}catch(e){alert(e.message)}}});
 
-/* ---------- admin page ---------- */
-async function enroll(){
- await load();let done=0;const bad=[];const before=JSON.stringify(students.map(s=>s.face));
- for(const s of students){
-  if(!s.photoId||String(s.photoId).startsWith('STU_CAM_')){delete s.face;delete s.faceOf;continue}
-  if(s.face&&s.faceOf===s.photoId&&s.faceV===2)continue;
-  const src=await loadPhotoFromDB(s.photoId);const img=new Image();
-  let f=[];if(src){img.src=src;await img.decode();f=await read(img,512)}
-  if(f.length===1){s.face=Array.from(f[0].descriptor,n=>+n.toFixed(5));s.faceOf=s.photoId;s.faceV=2;done++}
-  else{delete s.face;delete s.faceOf;bad.push(s.username)}
- }
- if(before!==JSON.stringify(students.map(s=>s.face)))saveStudents();return{done,bad}
+/* ---------- fingerprint (the device's own screen lock, through WebAuthn) ---------- */
+const FP='wgss_fp';
+const saved=()=>JSON.parse(localStorage.getItem(FP)||'{}');
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const rand=n=>crypto.getRandomValues(new Uint8Array(n));
+const supported=()=>{if(!window.PublicKeyCredential)throw new Error('Fingerprint needs HTTPS and a device with a fingerprint reader.')};
+async function addFinger(record,label){
+ supported();
+ const c=await navigator.credentials.create({publicKey:{challenge:rand(32),rp:{name:'Wolkite Secondary School'},
+  user:{id:rand(32),name:label,displayName:label},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+  authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'required',userVerification:'required'},timeout:60000}});
+ const all=saved();all[b64(c.rawId)]=record;localStorage.setItem(FP,JSON.stringify(all));alert('Fingerprint is set up on this device.')
 }
-async function identify(){
- await enroll();const d=await camera(false,false);if(!d)return;
- const m=students.filter(s=>s.face&&s.active!==false).map(s=>({s,x:faceapi.euclideanDistance(d,s.face)})).sort((a,b)=>a.x-b.x);
- if(!m[0]||m[0].x>.5||(m[1]&&m[1].x-m[0].x<.05))return alert('Not recognized. Check this student ID card by hand.');
- const s=m[0].s,close=button('Close',()=>card.remove());
- const card=el('div',{},el('img',{src:await loadPhotoFromDB(s.photoId),width:140}),el('h2',{textContent:[s.first,s.father,s.grand].join(' ')}),
-  el('p',{textContent:'ID: '+s.username}),el('p',{textContent:'Grade '+s.grade+', section '+s.section+', roll '+s.roll}),close);
- card.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:99999;background:#fff;color:#0b2a7a;border:4px solid #0b2a7a;border-radius:10px;padding:20px;text-align:center';
- document.body.append(card)
-}
-const photoInput=document.getElementById('stuPhoto');
-if(photoInput)photoInput.after(
- button('Capture with camera',async()=>{const f=await camera(true);if(f){const t=new DataTransfer();t.items.add(f);photoInput.files=t.files}}),
- button('Update face data',async()=>{const r=await enroll();alert(r.done+' faces added.'+(r.bad.length?' Retake the photo for: '+r.bad.join(', '):''))}),
- button('Identify student by face',identify));
-
-/* ---------- student page ---------- */
-const user=document.getElementById('loginUser');
-async function send(action){
- const username=user.value.trim();if(!username)throw new Error('Type your username first.');
- const face=await camera();if(!face)return null;
- const r=await(await fetch(getExamCloudUrl(),{method:'POST',body:JSON.stringify({action,username,face})})).json();
- if(!r.ok)throw new Error({face:'Face does not match this username.',wait:'Too many tries. Wait 10 minutes.'}[r.error]||'Could not check your face. Ask your teacher.');
+async function finger(role){
+ supported();
+ const c=await navigator.credentials.get({publicKey:{challenge:rand(32),userVerification:'required',timeout:60000}});
+ const r=saved()[b64(c.rawId)];
+ if(!(new Uint8Array(c.response.authenticatorData)[32]&4)||!r||r.role!==role)throw new Error('This fingerprint is not set up for this login.');
  return r
 }
-if(user)document.querySelector('[onclick="studentLogin()"]').after(
- button('Login with face',async()=>{const r=await send('faceLogin');if(r){document.getElementById('loginPass').value=r.password;await studentLogin()}}));
+const newPassword=(test,rule)=>{const a=prompt('New password ('+rule+')');if(a===null)return null;
+ if(!test(a))throw new Error('Password must be '+rule+'.');if(prompt('Type the new password again')!==a)throw new Error('The passwords do not match.');return a};
+
+/* closest registered face; refuses weak or doubtful matches */
+const match=(d,list)=>{const m=list.filter(x=>x.face&&x.faceV===3&&x.active!==false).map(s=>({s,x:faceapi.euclideanDistance(d,s.face)})).sort((a,b)=>a.x-b.x);
+ return m[0]&&m[0].x<.45&&(!m[1]||m[1].x-m[0].x>=.07)?m[0].s:null};
+/* register a face from a live camera scan. The profile photo is never used */
+async function register(person,others){
+ const d=await camera(false);if(!d)return false;
+ if(match(d,others.filter(o=>o.id!==person.id)))throw new Error('This face is already registered to another account.');
+ person.face=Array.from(d,n=>+n.toFixed(5));person.faceV=3;delete person.faceOf;return true
+}
+
+/* ---------- admin page ---------- */
+const role=document.getElementById('loginRole');
+if(role){
+ const accounts=r=>{if(r==='admin'){loadAdmins();return admins}teachers=JSON.parse(localStorage.getItem('wgss_teachers')||'[]');return teachers};
+ const fresh=()=>Promise.race([pullFromGmailStorage(true),new Promise(r=>setTimeout(r,2500))]).catch(()=>{});
+ const enter=async a=>{if(!a||a.active===false)throw new Error('Not recognized or account inactive.');
+  document.getElementById(role.value==='admin'?'adminLoginUser':'teacherLoginUser').value=a.username;
+  document.getElementById('adminPassword').value=a.password;await adminLogin()};
+ const byFace=async()=>{await fresh();const d=await camera(false);return d?match(d,accounts(role.value))||false:null};
+ const byFinger=async()=>{const r=await finger(role.value);await fresh();return accounts(r.role).find(a=>a.id===r.id)};
+ document.querySelector('[onclick="adminLogin()"]').after(
+  button('Login with face',async()=>{const a=await byFace();if(a!==null)await enter(a)}),
+  button('Login with fingerprint',async()=>enter(await byFinger())),
+  button('Change password (face + fingerprint)',async()=>{
+   const a=await byFinger(),f=await byFace();if(f===null)return;
+   if(!a||!f||a.id!==f.id||a.active===false)throw new Error('Face and fingerprint must belong to the same account.');
+   const pw=newPassword(p=>p.length>=8,'8 or more characters');if(!pw)return;
+   const list=accounts(role.value),me=list.find(x=>x.id===a.id);me.password=pw;
+   if(role.value==='admin'){if(me.username==='admin')setAdminPassword(pw);saveAdmins()}else saveTeachers();
+   alert('Password changed.')}));
+ const mine=()=>currentRole==='admin'?currentAdmin:currentTeacher;
+ document.getElementById('headerSessionControls').append(
+  button('Register my face',async()=>{const me=mine(),list=accounts(currentRole),a=list.find(x=>x.id===me.id);
+   if(await register(a,list)){Object.assign(me,a);currentRole==='admin'?saveAdmins():saveTeachers();alert('Face registered.')}}),
+  button('Register my fingerprint',()=>addFinger({role:currentRole,id:mine().id},mine().username)));
+
+ document.getElementById('stuPhoto').after(
+  button('Capture with camera',async()=>{const f=await camera(true);if(f){const t=new DataTransfer();t.items.add(f);document.getElementById('stuPhoto').files=t.files}}),
+  button('Register student face',async()=>{const s=students.find(x=>x.id===editingStudentId);
+   if(!s)throw new Error('Save the student first, then press Edit on that student.');
+   if(await register(s,students)){saveStudents();alert('Face registered for '+s.username)}}),
+  button('Identify student by face',async()=>{
+   const d=await camera(false,false);if(!d)return;const s=match(d,students);
+   if(!s)return alert('Not recognized. Check this student ID card by hand.');
+   const close=button('Close',()=>card.remove()),img=el('img',{width:140});
+   const src=s.photoId&&await loadPhotoFromDB(s.photoId);if(src)img.src=src;
+   const card=el('div',{},img,el('h2',{textContent:[s.first,s.father,s.grand].join(' ')}),
+    el('p',{textContent:'ID: '+s.username}),el('p',{textContent:'Grade '+s.grade+', section '+s.section+', roll '+s.roll}),close);
+   card.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:99999;background:#fff;color:#0b2a7a;border:4px solid #0b2a7a;border-radius:10px;padding:20px;text-align:center';
+   document.body.append(card)}));
+}
+
+/* ---------- student page ---------- */
+const user=document.getElementById('loginUser'),pass=document.getElementById('loginPass');
+if(user){
+ const post=async body=>(await fetch(getExamCloudUrl(),{method:'POST',body:JSON.stringify(body)})).json();
+ const byFace=async()=>{const face=await camera();if(!face)return null;
+  const r=await post({action:'faceLogin',username:user.value.trim(),face});
+  if(!r.ok)throw new Error({face:'Face not recognized. Use your password or ask your teacher.',wait:'Too many tries. Wait 10 minutes.'}[r.error]||'Could not check your face. Ask your teacher.');
+  return r};
+ const enter=async(u,p)=>{user.value=u;pass.value=p;await studentLogin()};
+ const keep=(u,p)=>{const all=saved();Object.values(all).forEach(r=>{if(r.u===u)r.p=p});localStorage.setItem(FP,JSON.stringify(all))};
+ document.querySelector('[onclick="studentLogin()"]').after(
+  button('Login with face',async()=>{const r=await byFace();if(r)await enter(r.username,r.password)}),
+  button('Login with fingerprint',async()=>{const r=await finger('student');await enter(r.u,r.p)}),
+  button('Set up fingerprint',async()=>{const u=user.value.trim(),p=pass.value.trim();
+   if(!u||!p||!(await post({action:'ping',auth:{u,p}})).ok)throw new Error('Type your correct username and password first.');
+   await addFinger({role:'student',u,p},u)}),
+  button('Change password (face + fingerprint)',async()=>{
+   const mineFp=await finger('student');user.value=mineFp.u;const r=await byFace();if(!r)return;
+   const pw=newPassword(p=>/^\d{6}$/.test(p)&&p!=='123456','6 digits, not 123456');if(!pw)return;
+   const done=await post({action:'changePassword',auth:{u:r.username,p:r.password},newPassword:pw,hint:''});
+   if(!done.ok)throw new Error('Password was not changed. Choose a different one.');
+   keep(r.username,pw);pass.value='';alert('Password changed.')}));
+}
 load().catch(()=>{}); // download the models before the first scan
 })();

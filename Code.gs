@@ -528,20 +528,26 @@ function keepPasswords_(incoming, current) {
   });
 }
 
-/* Face login: compares the camera reading with the one made from the school photo. */
+/* Face login: compares the live camera reading with faces registered by camera (faceV 3).
+   With no username it searches all students and accepts only one clear match. */
 function face_(action, body) {
   const user = String(body.username || '').trim();
-  if (Number(CacheService.getScriptCache().get('fail_' + user)) >= 5) return json_({ ok: false, error: 'wait' });
+  const key = 'fail_face_' + (user || 'all');
+  const cache = CacheService.getScriptCache();
+  if (Number(cache.get(key)) >= (user ? 5 : 30)) return json_({ ok: false, error: 'wait' });
   const data = read_(DATA_FILE);
-  const s = data && (data.students || []).find(function (x) {
-    return String(x.username) === user && x.active !== false;
-  });
   const f = body.face;
-  const valid = s && s.face && s.faceOf === s.photoId && Array.isArray(f) && f.length === 128 && f.every(Number.isFinite);
-  const distance = valid ? Math.sqrt(f.reduce(function (t, n, i) { return t + Math.pow(n - s.face[i], 2); }, 0)) : 9;
-  if (!(distance < 0.45)) {
-    fail_(user);
+  let found = [];
+  if (data && Array.isArray(f) && f.length === 128 && f.every(Number.isFinite)) {
+    found = (data.students || []).filter(function (x) {
+      return x.active !== false && x.faceV === 3 && x.face && (!user || String(x.username) === user);
+    }).map(function (x) {
+      return { s: x, d: Math.sqrt(f.reduce(function (t, n, i) { return t + Math.pow(n - x.face[i], 2); }, 0)) };
+    }).sort(function (a, b) { return a.d - b.d; });
+  }
+  if (!found.length || !(found[0].d < 0.45) || (found[1] && found[1].d - found[0].d < 0.07)) {
+    cache.put(key, String(Number(cache.get(key)) + 1), 600);
     return json_({ ok: false, error: 'face' });
   }
-  return json_({ ok: true, password: String(s.password) });
+  return json_({ ok: true, username: String(found[0].s.username), password: String(found[0].s.password) });
 }
