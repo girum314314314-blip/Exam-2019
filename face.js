@@ -4,7 +4,7 @@ let ready;
 const load=()=>ready||(ready=new Promise((ok,no)=>{const s=document.createElement('script');s.src=LIB+'dist/face-api.js';s.onload=ok;s.onerror=no;document.head.append(s)})
  .then(()=>Promise.all(['tinyFaceDetector','faceLandmark68Net','faceRecognitionNet'].map(n=>faceapi.nets[n].loadFromUri(LIB+'model/'))))
  .catch(e=>{ready=null;throw new Error('Face system could not load. Check the internet.')}));
-const read=(img,size=224)=>faceapi.detectAllFaces(img,new faceapi.TinyFaceDetectorOptions({inputSize:size})).withFaceLandmarks().withFaceDescriptors();
+const read=(img,size=320)=>faceapi.detectAllFaces(img,new faceapi.TinyFaceDetectorOptions({inputSize:size})).withFaceLandmarks().withFaceDescriptors();
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 
 let mode=null; // last camera chosen with the switch button
@@ -25,20 +25,20 @@ async function camera(photo,turnCheck=true){
    await new Promise(r=>{b.onclick=r;stop.onclick=()=>{open=false;r()}});if(!open)return null;
    const c=el('canvas',{width:v.videoWidth,height:v.videoHeight});c.getContext('2d').drawImage(v,0,0);
    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));return new File([blob],'camera.jpg',{type:'image/jpeg'})}
-  await load();let front=null,turn0=0,shots=[];const average=()=>Array.from(shots[0],(_,i)=>shots.reduce((t,d)=>t+d[i],0)/shots.length);const end=Date.now()+25000;
+  await load();let front=null,turn0=0,shots=[];const average=()=>Array.from(shots[0],(_,i)=>shots.reduce((t,d)=>t+d[i],0)/shots.length);const end=Date.now()+45000;
   while(open&&Date.now()<end){
    if(switched){shots=[];front=null;switched=false}
    if(busy||v.readyState<2){await new Promise(r=>setTimeout(r,200));continue}
    const f=await read(v);
    if(f.length!==1){msg.textContent=f.length?'Only one person in front of the camera.':'Put your face in the picture.'}
    else{const p=f[0].landmarks.positions,turn=(p[30].x-p[0].x)/(p[16].x-p[0].x);
-    if(!front){if(turn>.4&&turn<.6&&f[0].detection.score>.6){shots.push(f[0].descriptor);turn0=turn;msg.textContent='Hold still…';
+    if(!front){if(turn>.35&&turn<.65&&f[0].detection.score>.45){shots.push(f[0].descriptor);turn0=turn;msg.textContent='Hold still…';
       if(shots.length===3){front=average();if(!turnCheck)return front}}
      else msg.textContent='Look straight at the camera, in good light.'}
-    else if(Math.abs(turn-turn0)>.13)return front;
+    else if(Math.abs(turn-turn0)>.09)return front;
     else msg.textContent='Now turn your head slowly to one side.'}
    await new Promise(r=>setTimeout(r,30))}
-  if(open)throw new Error('Face check timed out. Try again in good light.');return null
+  if(open)throw new Error('Face check timed out at this step: '+msg.textContent);return null
  }finally{stream?.getTracks().forEach(t=>t.stop());box.remove()}
 }
 const button=(text,fn)=>el('button',{type:'button',textContent:text,onclick:async()=>{try{await fn()}catch(e){alert(e.message)}}});
@@ -71,7 +71,7 @@ const match=(d,list)=>{const m=list.filter(x=>x.face&&x.faceV===3&&x.active!==fa
  return m[0]&&m[0].x<.45&&(!m[1]||m[1].x-m[0].x>=.07)?m[0].s:null};
 /* register a face from a live camera scan. The profile photo is never used */
 async function register(person,others){
- const d=await camera(false);if(!d)return false;
+ const d=await camera(false,false); // staff are supervising, so no head turnif(!d)return false;
  if(match(d,others.filter(o=>o.id!==person.id)))throw new Error('This face is already registered to another account.');
  person.face=Array.from(d,n=>+n.toFixed(5));person.faceV=3;delete person.faceOf;return true
 }
