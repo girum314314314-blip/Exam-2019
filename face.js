@@ -71,7 +71,8 @@ const match=(d,list)=>{const m=list.filter(x=>x.face&&x.faceV===3&&x.active!==fa
  return m[0]&&m[0].x<.45&&(!m[1]||m[1].x-m[0].x>=.07)?m[0].s:null};
 /* register a face from a live camera scan. The profile photo is never used */
 async function register(person,others){
- const d=await camera(false,false); // staff are supervising, so no head turnif(!d)return false;
+ const d=await camera(false,false); // staff are supervising, so no head turn
+ if(!d)return false;
  if(match(d,others.filter(o=>o.id!==person.id)))throw new Error('This face is already registered to another account.');
  person.face=Array.from(d,n=>+n.toFixed(5));person.faceV=3;delete person.faceOf;return true
 }
@@ -124,7 +125,7 @@ if(user){
  const post=async body=>(await fetch(getExamCloudUrl(),{method:'POST',body:JSON.stringify(body)})).json();
  const byFace=async()=>{const face=await camera();if(!face)return null;
   const r=await post({action:'faceLogin',username:user.value.trim(),face});
-  if(!r.ok)throw new Error({face:'Face not recognized. Use your password or ask your teacher.',wait:'Too many tries. Wait 10 minutes.'}[r.error]||'Could not check your face. Ask your teacher.');
+  if(!r.ok)throw new Error({face:'Face not recognized. Use your password or ask your teacher.',wait:'Too many tries. Wait 10 minutes.',off:'Face login is turned off. Use your password.'}[r.error]||'Could not check your face. Ask your teacher.');
   return r};
  const enter=async(u,p)=>{user.value=u;pass.value=p;await studentLogin()};
  const keep=(u,p)=>{const all=saved();Object.values(all).forEach(r=>{if(r.u===u)r.p=p});localStorage.setItem(FP,JSON.stringify(all))};
@@ -133,7 +134,7 @@ if(user){
   button('Login with fingerprint',async()=>{const r=await finger('student');await enter(r.u,r.p)}),
   button('Set up fingerprint',async()=>{const u=user.value.trim(),p=pass.value.trim();
    if(!u||!p||!(await post({action:'ping',auth:{u,p}})).ok)throw new Error('Type your correct username and password first.');
-   await addFinger({role:'student',u,p},u)}),
+   if(confirm('Is this your own phone? Press Cancel on a school or shared computer.'))await addFinger({role:'student',u,p},u)}),
   button('Change password (face + fingerprint)',async()=>{
    const mineFp=await finger('student');user.value=mineFp.u;const r=await byFace();if(!r)return;
    const pw=newPassword(p=>/^\d{6}$/.test(p)&&p!=='123456','6 digits, not 123456');if(!pw)return;
