@@ -1,4 +1,4 @@
-const C='wgss-v6';
+const C='wgss-v7';
 const FILES=['exam.html','admin.html','face.js','wolkite.jpeg','Wolkite School_ A Brighter Future.webp','https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
  'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js',
  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',

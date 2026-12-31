@@ -2176,8 +2176,9 @@ window.authenticateStudentWithCameraPhoto=async()=>{
  const say=t=>{err.style.color='red';err.textContent=t;return null};
  /* default or non 6-digit password: a new one must be set before anything opens */
  if(u&&p&&(p===DEFAULT||!/^\d{6}$/.test(p))){
-  let r;try{r=await call({action:'ping',auth:{u,p}})}catch(e){return say('Connect to the internet to set your new password.')}
-  if(r.ok){const next=await dialog('first',u,p);if(!next)return say('You must set a new password to continue.');document.getElementById('loginPass').value=next}
+  /* no internet: let the login continue (checked against this device's data); the change is asked at the next online login */
+  let r=null;try{if(navigator.onLine)r=await call({action:'ping',auth:{u,p}})}catch(e){}
+  if(r&&r.ok){const next=await dialog('first',u,p);if(!next)return say('You must set a new password to continue.');document.getElementById('loginPass').value=next}
  }
  const stu=await login();
  if(stu)remember(stu.username,stu.password);
