@@ -1632,6 +1632,7 @@ function setStudentPassword(s, pw) { s.password = pw; s.pwHint = ""; s.pwAt = Ma
 function generatePassword() { return String(Math.floor(100000 + Math.random() * 900000)); }
 function saveStudents() { localStorage.setItem("wgss_students", JSON.stringify(students)); scheduleGmailSync(); }
 function saveStudent() {
+    window.wgssFillRoll?.();
     const first = document.getElementById("stuFirst").value.trim(), father = document.getElementById("stuFather").value.trim(), grand = document.getElementById("stuGrand").value.trim();
     const gender = document.getElementById("stuGender").value, grade = document.getElementById("stuGrade").value;
     const section = (document.getElementById("stuSection").value || "A").trim().toUpperCase();
@@ -4403,6 +4404,22 @@ new MutationObserver(codes).observe(ex,{childList:true,subtree:true});codes();
 header img.school-logo-jpeg.school-logo-jpeg.school-logo-jpeg{width:80px!important;height:80px!important;max-width:none!important;flex:none;padding:0;margin-right:10px;object-fit:contain;background:#0d2e75;border:2px solid #f4c430;border-radius:12px;box-sizing:border-box;transform:none}
 @media(max-width:600px){header img.school-logo-jpeg.school-logo-jpeg.school-logo-jpeg{width:56px!important;height:56px!important}}
 </style>
+<script id="wgss-auto-roll">
+(()=>{
+const $=id=>document.getElementById(id),grade=$('stuGrade'),sec=$('stuSection'),roll=$('stuRoll');
+if(!grade||!sec||!roll)return;
+let auto='';
+/* show the next roll number for the chosen class; a number typed by hand is kept */
+window.wgssFillRoll=()=>{
+ const old=students.find(s=>s.id===editingStudentId),g=grade.value,x=(sec.value||'').trim().toUpperCase();
+ const same=old&&String(old.grade)===g&&String(old.section||'').toUpperCase()===(x||'A');
+ if(roll.value&&roll.value!==auto&&!(old&&roll.value===String(old.roll)))return;
+ auto=!g||!x?'':same?String(old.roll||''):nextAvailableRollForClass(g,x);
+ roll.value=auto;
+};
+grade.addEventListener('change',wgssFillRoll);sec.addEventListener('input',wgssFillRoll);
+})();
+</script>
 <script src="face.js"></script>
 </body>
 </html>
