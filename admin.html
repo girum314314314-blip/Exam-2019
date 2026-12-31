@@ -616,6 +616,7 @@ body.wgss-dark input, body.wgss-dark select, body.wgss-dark textarea {
                             <option value="ALL">All Grades</option>
                             <option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option>
                         </select>
+                        <select id="stuPhotoFilter" onchange="renderStudents()" aria-label="Filter by photo"><option value="ALL">With and without photo</option><option value="WITH">With photo</option><option value="WITHOUT">Without photo</option></select>
                         <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" id="stuGroupByGrade" checked onchange="renderStudents()"> Classify by Grade</label>
                     </div>
                     <div id="studentsGroupedContainer"></div>
@@ -1666,14 +1667,24 @@ function renderStudents() {
     const q = (document.getElementById("stuSearchInput")?.value || "").trim().toLowerCase();
     const gf = document.getElementById("stuGradeFilter")?.value || "ALL";
     const groupByGrade = document.getElementById("stuGroupByGrade")?.checked !== false;
-    const filtered = students.filter(s => {
+    const matched = students.filter(s => {
         if (gf !== "ALL" && String(s.grade) !== gf) return false;
         if (!q) return true;
         return [s.username, s.first, s.father, s.grand].some(v => String(v || "").toLowerCase().includes(q));
     });
+    /* photo filter: the counts follow the grade filter and the search box */
+    const pf = document.getElementById("stuPhotoFilter")?.value || "ALL";
+    const withPhoto = matched.filter(s => s.photoId).length;
+    const photoSelect = document.getElementById("stuPhotoFilter");
+    if (photoSelect) {
+        photoSelect.options[0].text = `With and without photo (${matched.length})`;
+        photoSelect.options[1].text = `With photo (${withPhoto})`;
+        photoSelect.options[2].text = `Without photo (${matched.length - withPhoto})`;
+    }
+    const filtered = matched.filter(s => pf === "ALL" || (pf === "WITH") === !!s.photoId);
     const container = document.getElementById("studentsGroupedContainer");
     const buildTableHtml = list => `<table style="margin-top:4px;"><thead><tr><th>#</th><th>Username</th><th>Password</th><th>Name</th><th>Grade</th><th>Sec</th><th>Group</th><th>Status</th><th>Actions</th></tr></thead><tbody>` +
-        list.map((s, i) => `<tr id="stu_row_${s.id}"><td>${i+1}</td><td>${s.username}</td><td>${wgssPw(s.password)}</td><td><img id="stu_img_${s.id}" src="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px;display:none;">${s.first} ${s.father} ${s.grand||""}</td><td>${s.grade}</td><td>${s.section}</td><td>${s.group||"ALL"}</td><td>${s.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editStudent('${s.id}')">Edit</button><button type="button" class="danger" onclick="deleteStudent('${s.id}')">Delete</button></td></tr>`).join("") + `</tbody></table>`;
+        list.map((s, i) => `<tr id="stu_row_${s.id}"><td>${i+1}</td><td>${s.username}</td><td>${wgssPw(s.password)}</td><td><img id="stu_img_${s.id}" src="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px;display:none;">${s.first} ${s.father} ${s.grand||""}${s.photoId?'':' <span class="badge inactive">No photo</span>'}</td><td>${s.grade}</td><td>${s.section}</td><td>${s.group||"ALL"}</td><td>${s.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editStudent('${s.id}')">Edit</button><button type="button" class="danger" onclick="deleteStudent('${s.id}')">Delete</button></td></tr>`).join("") + `</tbody></table>`;
     if (groupByGrade) {
         const grades = ["9","10","11","12"];
         container.innerHTML = grades.map(g => {
