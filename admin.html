@@ -1642,8 +1642,8 @@ const STUDENT_DEFAULT_PASSWORD = "123456";
 function setStudentPassword(s, pw) { s.password = pw; s.pwHint = ""; s.pwAt = Math.max(Date.now(), (s.pwAt || 0) + 1); }
 function generatePassword() { return String(Math.floor(100000 + Math.random() * 900000)); }
 function saveStudents() { localStorage.setItem("wgss_students", JSON.stringify(students)); scheduleGmailSync(); }
-/* red mark: no grandfather name, or only one letter such as "A" */
-function noGrandRed(s) { return /^[A-Za-z]?\.?$/.test(String(s.grand || "").trim()) ? "color:#d00000;font-weight:bold;" : ""; }
+/* red mark: first, father or grandfather name is empty or only one letter such as "A" */
+function noGrandRed(s) { return [s.first, s.father, s.grand].some(v => /^[A-Za-z]?\.?$/.test(String(v || "").trim())) ? "color:#d00000 !important;font-weight:bold;" : ""; }
 function saveStudent() {
     window.wgssFillRoll?.();
     const first = document.getElementById("stuFirst").value.trim(), father = document.getElementById("stuFather").value.trim(), grand = document.getElementById("stuGrand").value.trim();
@@ -3725,7 +3725,7 @@ function loadAll() {
       <div class="wgss-bc-result-card">
         <img id="wgssBcStuPhoto" class="wgss-bc-photo" src="" alt="Photo">
         <div style="flex:1;min-width:190px;font-size:13px;line-height:1.5;">
-          <div style="font-size:15px;font-weight:800;color:#14532d;">${esc(stu.first || "")} ${esc(stu.father || "")} ${esc(stu.grand || "")}</div>
+          <div style="font-size:15px;font-weight:800;color:#14532d;${noGrandRed(stu)}">${esc(stu.first || "")} ${esc(stu.father || "")} ${esc(stu.grand || "")}</div>
           <div>Username / ID: <b>${esc(stu.username || stu.id)}</b></div>
           ${isAdmin ? `<div>Password: ${wgssPw(stu.password)}</div>` : ""}
           <div>Grade: <b>${esc(stu.grade || "-")}</b> | Section: <b>${esc(stu.section || "-")}</b> | Group: <b>${esc(stu.group || "ALL")}</b></div>
@@ -4187,7 +4187,7 @@ bar.addEventListener('click',e=>{const id=e.target.id;
 function drawList(){const ids=new Set(students.map(x=>x.id));pick.forEach(i=>ids.has(i)||pick.delete(i));
 q('wpl_names').innerHTML=students.filter(x=>x.active).map(x=>`<option value="${h(label(x))}"></option>`).join('');
 q('wpl_count').textContent=pick.size?pick.size+' student(s) in the print list.':'The list is empty, so the Grade and Section boxes are used.';
-box.querySelector('#wid_list').innerHTML=matching().map(x=>`<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><input type="checkbox" style="width:auto" data-id="${h(x.id)}" ${off.has(x.id)?'':'checked'}><span style="flex:1">${h([x.first,x.father,x.grand].join(' '))} (${h(x.grade)}${h(x.section||'')})</span>Age <input type="number" min="5" max="60" style="width:70px" data-age="${h(x.id)}" value="${h(ageOf(x))}"></div>`).join('')||'No active students match.'}
+box.querySelector('#wid_list').innerHTML=matching().map(x=>`<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><input type="checkbox" style="width:auto" data-id="${h(x.id)}" ${off.has(x.id)?'':'checked'}><span style="flex:1;${noGrandRed(x)}">${h([x.first,x.father,x.grand].join(' '))} (${h(x.grade)}${h(x.section||'')})</span>Age <input type="number" min="5" max="60" style="width:70px" data-age="${h(x.id)}" value="${h(ageOf(x))}"></div>`).join('')||'No active students match.'}
 box.addEventListener('toggle',()=>{if(box.open)drawList()});
 box.addEventListener('input',e=>{const d=e.target.dataset;if(d.age){const a=ages();if(e.target.value)a[d.age]=e.target.value;else delete a[d.age];localStorage.setItem(K+'ages',JSON.stringify(a))}else if(d.id){e.target.checked?off.delete(d.id):off.add(d.id)}else if(e.target.id==='wid_grade'||e.target.id==='wid_section')drawList()});
 // remove the paper background from a photo of a seal or signature, then trim

@@ -714,6 +714,10 @@ function dueText(x){return x.deadlineEC?' — Deadline: '+x.deadlineEC+' E.C.'+(
 </div>
 
 <script>
+/* red mark: first, father or grandfather name is empty or only one letter such as "A" */
+function noGrandRed(s) { return [s.first, s.father, s.grand].some(v => /^[A-Za-z]?\.?$/.test(String(v || "").trim())) ? "color:#d00000 !important;font-weight:bold;" : ""; }
+</script>
+<script>
 const DEFAULT_GMAIL_SYNC_URL = "https://script.google.com/macros/s/AKfycbx1_JfQ4FlagIUHU62hy3H2qUxOwMlFoBgWfq5qejDbnpDZ-zvKqDzZR7TMvYuASWz24Q/exec";
 const WGSS_INTERNAL_SECRET = "WGSS_2019_WOLKITE_SECURE_EXAM_PORTAL_KEY_#948271";
 
@@ -1012,7 +1016,7 @@ function startExam() {
     document.getElementById("profilePhoto").removeAttribute("src");
     const shownStudent = currentStudent;
     loadStudentPhoto(currentStudent.photoId || ("STU_CAM_" + currentStudent.id)).then(d => { d = d || (hasSchoolPhoto(shownStudent) ? null : stuLoginPhotoData); if (d && shownStudent === currentStudent) document.getElementById("profilePhoto").src = d; });
-    document.getElementById("profileInfo").innerHTML = `<b>${currentStudent.first} ${currentStudent.father}</b> (${currentStudent.username}) — Grade ${currentStudent.grade} ${currentStudent.section} | Group ${currentStudent.group||"ALL"}`;
+    document.getElementById("profileInfo").innerHTML = `<b style="${noGrandRed(currentStudent)}">${currentStudent.first} ${currentStudent.father}</b> (${currentStudent.username}) — Grade ${currentStudent.grade} ${currentStudent.section} | Group ${currentStudent.group||"ALL"}`;
     document.getElementById("profileBox").classList.remove("hidden");
     buildExamQuestions();
     if (savedState && Array.isArray(savedState.questions) && savedState.questions.length) {
@@ -1160,7 +1164,7 @@ async function openStudentWorksheetsLogin() {
     ["loginSection","examSection","studentResultsSection","groupExerciseSection"].forEach(id=>document.getElementById(id).classList.add("hidden"));
     document.getElementById("worksheetHubSection").classList.remove("hidden");
     document.getElementById("studentLogoutBtn").classList.remove("hidden");
-    document.getElementById("wsStudentMeta").textContent = `${stu.first} ${stu.father} (${stu.username})`;
+    document.getElementById("wsStudentMeta").textContent = `${stu.first} ${stu.father} (${stu.username})`; document.getElementById("wsStudentMeta").style.color = noGrandRed(stu) ? "#d00000" : "";
     renderStudentWorksheetList();
 }
 function backToStudentPortal() {
@@ -1258,7 +1262,7 @@ async function openStudentGroupExercisesLogin() {
     ["loginSection","examSection","worksheetHubSection","studentResultsSection"].forEach(id=>document.getElementById(id).classList.add("hidden"));
     document.getElementById("groupExerciseSection").classList.remove("hidden");
     document.getElementById("studentLogoutBtn").classList.remove("hidden");
-    document.getElementById("grpStudentMeta").textContent = `${stu.first} ${stu.father} (${stu.username})`;
+    document.getElementById("grpStudentMeta").textContent = `${stu.first} ${stu.father} (${stu.username})`; document.getElementById("grpStudentMeta").style.color = noGrandRed(stu) ? "#d00000" : "";
     const exs = JSON.parse(localStorage.getItem("wgss_group_exercises")||"[]").filter(g => String(g.grade) === String(stu.grade));
     document.getElementById("grpCardsContainer").innerHTML = exs.map(g => `<div class="question-block"><b>${g.title}</b> (${g.subject})${dueText(g)} <button type="button" onclick="openGroupExerciseForm('${g.id}')">Work</button></div>`).join("") || "<p>No group exercises.</p>";
 }
@@ -1289,7 +1293,7 @@ async function openStudentResultsLogin() {
     document.body.classList.remove("login-bg");
     ["loginSection","examSection","worksheetHubSection","groupExerciseSection"].forEach(id=>document.getElementById(id).classList.add("hidden"));
     document.getElementById("studentResultsSection").classList.remove("hidden");
-    document.getElementById("resStudentMeta").textContent = `${stu.first} ${stu.father} (${stu.username})`;
+    document.getElementById("resStudentMeta").textContent = `${stu.first} ${stu.father} (${stu.username})`; document.getElementById("resStudentMeta").style.color = noGrandRed(stu) ? "#d00000" : "";
     populateStudentResultSubjects(); renderStudentResultsAndCharts();
 }
 function closeStudentResultsSection() { backToStudentPortal(); }
@@ -1977,7 +1981,7 @@ setInterval(()=>{
  const photo=p?Object.assign(el('img','','wg-photo'),{src:p,alt:'Student photo'}):el('div',((s.first||'')[0]||'')+((s.father||'')[0]||''),'wg-photo');
  const list=document.createElement('dl'),info=el('div','','wg-info');
  rows.forEach(([a,b])=>{const d=document.createElement('div');d.append(el('dt',a),el('dd',b));list.append(d)});
- info.append(el('div',name,'wg-name'),list);card.replaceChildren(photo,info)},500);
+ const who=el('div',name,'wg-name');who.style.cssText=noGrandRed(s);info.append(who,list);card.replaceChildren(photo,info)},500);
 })();
 </script>
 <style id="wgss-fit-screen">
@@ -2059,7 +2063,7 @@ function chooseExam(stu, matches) {
             cards.append(card);
         });
         back.type = "button"; back.onclick = () => close(null);
-        box.append(make("h2", `Welcome, ${stu.first} ${stu.father}`), make("div", "Choose an exam to begin."), cards, back);
+        box.append(Object.assign(make("h2", `Welcome, ${stu.first} ${stu.father}`), {style: noGrandRed(stu)}), make("div", "Choose an exam to begin."), cards, back);
         hub.style.top = document.querySelector("header").offsetHeight + "px";
         hub.append(box); document.body.append(hub);
     });

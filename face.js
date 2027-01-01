@@ -113,7 +113,7 @@ if(role){
    if(!s)return alert('Not recognized. Check this student ID card by hand.');
    const close=button('Close',()=>card.remove()),img=el('img',{width:140});
    const src=s.photoId&&await loadPhotoFromDB(s.photoId);if(src)img.src=src;
-   const card=el('div',{},img,el('h2',{textContent:[s.first,s.father,s.grand].join(' ')}),
+   const card=el('div',{},img,el('h2',{textContent:[s.first,s.father,s.grand].join(' '),style:noGrandRed(s)}),
     el('p',{textContent:'ID: '+s.username}),el('p',{textContent:'Grade '+s.grade+', section '+s.section+', roll '+s.roll}),close);
    card.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:99999;background:#fff;color:#0b2a7a;border:4px solid #0b2a7a;border-radius:10px;padding:20px;text-align:center';
    document.body.append(card)}));
