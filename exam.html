@@ -554,6 +554,16 @@ header .header-left h1{line-height:1.25}
 header .header-left h1::after{content:"ወልቂጤ 2ኛ ደረጃ ትምህርት ቤት\A Wolkite Secondary School";white-space:pre-line;display:block;font-size:13px;font-weight:600;color:#ffe58a;-webkit-text-fill-color:#ffe58a}
 @media(max-width:600px){header{min-height:0}header .school-logo-jpeg{width:52px!important;height:52px!important}header .header-left h1{font-size:17px!important}header .header-left h1::after{font-size:11px}}
 </style>
+<script>
+/* Ethiopian calendar dates, dd/mm/yyyy */
+function ecParts(t){const m=String(t||'').trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(!m)return null;const d=+m[1],mo=+m[2],y=+m[3];
+ return d>=1&&mo>=1&&mo<=13&&d<=(mo<13?30:y%4===3?6:5)?[d,mo,y]:null}
+/* last moment of that day in Ethiopia (UTC+3) */
+function ecEnd(p){const jdn=1724221+365*(p[2]-1)+Math.floor(p[2]/4)+30*(p[1]-1)+p[0]-1;return (jdn-2440588+1)*86400000-3*3600000-1}
+function deadlineField(id){const t=document.getElementById(id).value.trim(),p=ecParts(t);if(t&&!p){alert('Deadline must be an Ethiopian date: dd/mm/yyyy');return null}return {deadlineEC:t,deadlineAt:p?ecEnd(p):0}}
+function isLate(x){return !!(x&&x.deadlineAt&&Date.now()>x.deadlineAt)}
+function dueText(x){return x.deadlineEC?' — Deadline: '+x.deadlineEC+' E.C.'+(isLate(x)?' (closed)':''):''}
+</script>
 </head>
 <body class="login-bg">
 <div class="school-bg-layer" aria-hidden="true"></div>
@@ -898,7 +908,7 @@ function loadData() {
     reentryMode = localStorage.getItem("wgss_reentry_mode") || "specific";
 }
 function isScheduleLiveNow(sc) {
-    if (!examMasterEnabled || !sc || !sc.active) return false;
+    if (!examMasterEnabled || !sc || !sc.active || isLate(sc)) return false;
     if (sc.scheduleMode === "window") {
         const now = Date.now(), s = sc.startAt ? new Date(sc.startAt).getTime() : null, e = sc.endAt ? new Date(sc.endAt).getTime() : null;
         if (s && now < s) return false; if (e && now > e) return false;
@@ -1071,6 +1081,8 @@ function buildExamQuestions() {
             const origKeys = ["A", "B", "C", "D"];
             const optSeed = `${baseSeed}__Q${idx}__${(cloned.question || "").slice(0, 24)}`;
             const perm = shuffleArraySeeded(origKeys, optSeed);
+            const all = origKeys.find(k => /all\s+(of\s+)?(the\s+)?(above|these)/i.test(cloned[k] || ""));
+            if (all) perm.push(perm.splice(perm.indexOf(all), 1)[0]);
             const origTexts = { A: cloned.A || "", B: cloned.B || "", C: cloned.C || "", D: cloned.D || "" };
             const origCorrect = String(cloned.correct || "").toUpperCase();
             let newCorrect = origCorrect;
@@ -1161,7 +1173,7 @@ function renderStudentWorksheetList() {
     const all = JSON.parse(localStorage.getItem("wgss_worksheets")||"[]");
     wsAllReleased = all.filter(w => w.released && String(w.grade) === String(wsCurrentStudent.grade));
     document.getElementById("wsListView").classList.remove("hidden"); document.getElementById("wsWorkspaceView").classList.add("hidden");
-    document.getElementById("wsCardsContainer").innerHTML = wsAllReleased.map(w => `<div class="question-block"><b>${w.title}</b> (${w.subject}) <button type="button" onclick="openWorksheetWorkspace('${w.id}')">Open</button></div>`).join("") || "<p>No worksheets.</p>";
+    document.getElementById("wsCardsContainer").innerHTML = wsAllReleased.map(w => `<div class="question-block"><b>${w.title}</b> (${w.subject})${dueText(w)} <button type="button" onclick="openWorksheetWorkspace('${w.id}')">Open</button></div>`).join("") || "<p>No worksheets.</p>";
 }
 function closeWorksheetWorkspace() { wsSelectedWorksheet = null; renderStudentWorksheetList(); }
 function hasSubmittedWorksheet(u, id) {
@@ -1170,6 +1182,7 @@ function hasSubmittedWorksheet(u, id) {
 function openWorksheetWorkspace(id) {
     if (hasSubmittedWorksheet(wsCurrentStudent.username, id)) { wsSelectedWorksheet = null; alert("You have already submitted this worksheet."); return; }
     wsSelectedWorksheet = wsAllReleased.find(w => w.id === id); if (!wsSelectedWorksheet) return;
+    if (isLate(wsSelectedWorksheet)) { wsSelectedWorksheet = null; alert("The deadline has passed."); return; }
     const qs = wsSelectedWorksheet.questions || [];
     wsCurrentIndex = 0; wsStudentAnswers = new Array(qs.length).fill(""); wsCheckedFlags = new Array(qs.length).fill(false);
     document.getElementById("wsListView").classList.add("hidden"); document.getElementById("wsWorkspaceView").classList.remove("hidden");
@@ -1218,6 +1231,7 @@ function nextWsQuestion() { saveCurrentWsAnswer(); if (wsCurrentIndex<(wsSelecte
 function checkCurrentWsQuestion() { saveCurrentWsAnswer(); wsCheckedFlags[wsCurrentIndex]=true; const q=wsSelectedWorksheet.questions[wsCurrentIndex]; const b=document.getElementById("wsSingleSolutionBox"); b.classList.remove("hidden"); b.innerHTML=`<b>Answer:</b> ${q.correct}<br><b>Solution:</b> ${q.solution||"-"}`; }
 function submitWorksheetAnswers(e) {
     e.preventDefault(); saveCurrentWsAnswer();
+    if (isLate(wsSelectedWorksheet)) { alert("The deadline has passed."); return; }
     if (hasSubmittedWorksheet(wsCurrentStudent.username, wsSelectedWorksheet.id)) { alert("You have already submitted this worksheet."); return; }
     const qs = wsSelectedWorksheet.questions||[]; let score = 0, total = 0;
     const items = qs.map((q, i) => {
@@ -1246,16 +1260,18 @@ async function openStudentGroupExercisesLogin() {
     document.getElementById("studentLogoutBtn").classList.remove("hidden");
     document.getElementById("grpStudentMeta").textContent = `${stu.first} ${stu.father} (${stu.username})`;
     const exs = JSON.parse(localStorage.getItem("wgss_group_exercises")||"[]").filter(g => String(g.grade) === String(stu.grade));
-    document.getElementById("grpCardsContainer").innerHTML = exs.map(g => `<div class="question-block"><b>${g.title}</b> (${g.subject}) <button type="button" onclick="openGroupExerciseForm('${g.id}')">Work</button></div>`).join("") || "<p>No group exercises.</p>";
+    document.getElementById("grpCardsContainer").innerHTML = exs.map(g => `<div class="question-block"><b>${g.title}</b> (${g.subject})${dueText(g)} <button type="button" onclick="openGroupExerciseForm('${g.id}')">Work</button></div>`).join("") || "<p>No group exercises.</p>";
 }
 function openGroupExerciseForm(id) {
     const g = JSON.parse(localStorage.getItem("wgss_group_exercises")||"[]").find(x=>x.id===id); if (!g) return;
+    if (isLate(g)) { alert("The deadline has passed."); return; }
     const w = document.getElementById("grpWorkspace"); w.classList.remove("hidden");
     const qsHtml = (g.questions||[]).map((q,i)=>`<div class="field"><label>Q${i+1}. ${q}</label><textarea id="grp_ans_${i}" rows="2"></textarea></div>`).join("");
     w.innerHTML = `<div class="question-block"><h4>${g.title}</h4><div class="field"><label>Add Group Member by Username</label><input type="text" id="grpExtraMember" placeholder="wk/10A/20/2019, wk/10A/21/2019" oninput="showMemberNames(this.value)"><div id="grpMemberNames"></div></div>${qsHtml}<button type="button" class="success" onclick="submitGroupExercise('${g.id}')">Submit Group Exercise</button></div>`;
 }
 function submitGroupExercise(id) {
     const g = JSON.parse(localStorage.getItem("wgss_group_exercises")||"[]").find(x=>x.id===id); if (!g) return;
+    if (isLate(g)) { alert("The deadline has passed."); return; }
     if (JSON.parse(localStorage.getItem("wgss_group_submissions")||"[]").some(x => x.exerciseId === id && x.leaderUsername === grpCurrentStudent.username)) { alert("You have already submitted this group exercise."); return; }
     const extra = (document.getElementById("grpExtraMember").value||"").trim();
     const answers = (g.questions||[]).map((q,i)=>({ question:q, answer:(document.getElementById("grp_ans_"+i).value||"").trim() }));

@@ -387,6 +387,7 @@ function openQuestions_(data, me) {
   (data.examSchedules || []).forEach(function (sc) {
     if (!sc.active || String(sc.grade) !== String(me.grade)) return;
     if (sc.section && sc.section !== 'ALL' && String(sc.section).toUpperCase() !== String(me.section || '').toUpperCase()) return;
+    if (sc.deadlineAt && now > sc.deadlineAt) return;
     if (sc.scheduleMode === 'window') {
       if (sc.startAt && now < new Date(sc.startAt).getTime() - 15 * 60000) return;
       if (sc.endAt && now > new Date(sc.endAt).getTime()) return;
