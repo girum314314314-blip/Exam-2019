@@ -603,7 +603,7 @@ function dueText(x){return x.deadlineEC?' — Deadline: '+x.deadlineEC+' E.C.'+(
                     <h3 style="margin-top:0;">Add / Edit Student</h3>
                     <div class="field"><label>First Name (CAPITAL)</label><input type="text" id="stuFirst"></div>
                     <div class="field"><label>Father Name (CAPITAL)</label><input type="text" id="stuFather"></div>
-                    <div class="field"><label>Grand Father Name (CAPITAL)</label><input type="text" id="stuGrand"></div>
+                    <div class="field"><label>Grand Father Name (CAPITAL, optional)</label><input type="text" id="stuGrand"></div>
                     <div class="field"><label>Gender</label><select id="stuGender"><option value="">Select</option><option>MALE</option><option>FEMALE</option></select></div>
                     <div class="field"><label>Grade Level</label><select id="stuGrade"><option value="">Select</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select></div>
                     <div class="field"><label>Section</label><input type="text" id="stuSection" placeholder="A"></div>
@@ -1642,6 +1642,8 @@ const STUDENT_DEFAULT_PASSWORD = "123456";
 function setStudentPassword(s, pw) { s.password = pw; s.pwHint = ""; s.pwAt = Math.max(Date.now(), (s.pwAt || 0) + 1); }
 function generatePassword() { return String(Math.floor(100000 + Math.random() * 900000)); }
 function saveStudents() { localStorage.setItem("wgss_students", JSON.stringify(students)); scheduleGmailSync(); }
+/* red mark: no grandfather name, or only one letter such as "A" */
+function noGrandRed(s) { return /^[A-Za-z]?\.?$/.test(String(s.grand || "").trim()) ? "color:#d00000;font-weight:bold;" : ""; }
 function saveStudent() {
     window.wgssFillRoll?.();
     const first = document.getElementById("stuFirst").value.trim(), father = document.getElementById("stuFather").value.trim(), grand = document.getElementById("stuGrand").value.trim();
@@ -1651,7 +1653,7 @@ function saveStudent() {
     const group = document.getElementById("stuGroup").value || "ALL", phone = document.getElementById("stuPhone").value.trim();
     const active = document.getElementById("stuActive").value === "true", customPw = document.getElementById("stuPassword").value.trim();
     const photoFile = document.getElementById("stuPhoto").files[0] || null;
-    if (!first || !father || !grand || !grade) { setStatus("studentStatus", "First, Father, Grand Father and Grade required.", true); return; }
+    if (!first || !father || !grade) { setStatus("studentStatus", "First, Father and Grade required.", true); return; }
     const dup = students.find(s => s.id !== editingStudentId && s.first.toUpperCase() === first.toUpperCase() && s.father.toUpperCase() === father.toUpperCase() && (s.grand || "").toUpperCase() === grand.toUpperCase() && String(s.grade) === String(grade) && String(s.section || "").toUpperCase() === section);
     if (dup) { setStatus("studentStatus", `Duplicate student blocked (${dup.username}).`, true); return; }
     const taken = rawRoll && students.find(s => s.id !== editingStudentId && String(s.grade) === String(grade) && String(s.section || "").toUpperCase() === section && String(s.roll).trim() === rawRoll);
@@ -1694,7 +1696,7 @@ function renderStudents() {
     const filtered = matched.filter(s => pf === "ALL" || (pf === "WITH") === !!s.photoId);
     const container = document.getElementById("studentsGroupedContainer");
     const buildTableHtml = list => `<table style="margin-top:4px;"><thead><tr><th>#</th><th>Username</th><th>Password</th><th>Name</th><th>Grade</th><th>Sec</th><th>Group</th><th>Status</th><th>Actions</th></tr></thead><tbody>` +
-        list.map((s, i) => `<tr id="stu_row_${s.id}"><td>${i+1}</td><td>${s.username}</td><td>${wgssPw(s.password)}</td><td><img id="stu_img_${s.id}" src="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px;display:none;">${s.first} ${s.father} ${s.grand||""}${s.photoId?'':' <span class="badge inactive">No photo</span>'}</td><td>${s.grade}</td><td>${s.section}</td><td>${s.group||"ALL"}</td><td>${s.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editStudent('${s.id}')">Edit</button><button type="button" class="danger" onclick="deleteStudent('${s.id}')">Delete</button></td></tr>`).join("") + `</tbody></table>`;
+        list.map((s, i) => `<tr id="stu_row_${s.id}"><td>${i+1}</td><td>${s.username}</td><td>${wgssPw(s.password)}</td><td><img id="stu_img_${s.id}" src="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px;display:none;"><span style="${noGrandRed(s)}">${s.first} ${s.father} ${s.grand||""}</span>${s.photoId?'':' <span class="badge inactive">No photo</span>'}</td><td>${s.grade}</td><td>${s.section}</td><td>${s.group||"ALL"}</td><td>${s.active?'<span class="badge active">Active</span>':'<span class="badge inactive">Inactive</span>'}</td><td><button type="button" onclick="editStudent('${s.id}')">Edit</button><button type="button" class="danger" onclick="deleteStudent('${s.id}')">Delete</button></td></tr>`).join("") + `</tbody></table>`;
     if (groupByGrade) {
         const grades = ["9","10","11","12"];
         container.innerHTML = grades.map(g => {
@@ -3481,7 +3483,7 @@ function loadAll() {
           <div class="wgss-id-body">
             <img id="wgss_id_img_${idx}" class="wgss-id-photo" src="" alt="Photo">
             <div class="wgss-id-meta">
-              <div><b>${esc(s.first || "")} ${esc(s.father || "")} ${esc(s.gfather || "")}</b></div>
+              <div><b style="${noGrandRed(s)}">${esc(s.first || "")} ${esc(s.father || "")} ${esc(s.grand || "")}</b></div>
               <div>Username: <b>${esc(s.username || "")}</b></div>
               <div>Grade: ${esc(s.grade || "-")} ${esc(s.section || "")} | Group: ${esc(s.group || "ALL")}</div>
               <div>Principal: <b>G/MEDHIN TEKA</b></div>
@@ -4209,11 +4211,11 @@ box.addEventListener('click',async e=>{
  const set=ecParts(v('expset'))||ecParts('30/10/'+v('year'));
  const expiry=g=>{if(!set||!(g>=9&&g<=12))return '';const [d,m,y]=set,Y=y+12-g;return String(m===13&&d===6&&Y%4!==3?5:d).padStart(2,'0')+'/'+String(m).padStart(2,'0')+'/'+Y};
  const ec=t=>t?t.replace(/\s*E\.?\s*C\.?\s*$/i,'')+' E.C.':'';
- const row=(a,b)=>`<div class="r"><span>${a}</span><b${String(b).length>28?` style="font-size:${Math.max(5,7.3*27/String(b).length).toFixed(1)}pt"`:''}>${h(b)}</b></div>`;
+ const row=(a,b,css='')=>`<div class="r"><span>${a}</span><b style="${css}${String(b).length>28?`font-size:${Math.max(5,7.3*27/String(b).length).toFixed(1)}pt`:''}">${h(b)}</b></div>`;
  const cards=list.map((s,i)=>`<div class="pair"><div class="card">
 <header><img src="${logo}"><div style="flex:1;text-align:center">${h(v('am'))}<br>${h(v('en'))}</div></header>
 <div class="body"><div class="info"><h3>Student ID Card · ${h(v('year'))} Academic Year</h3>
-${row('Name:',[s.first,s.father,s.grand].filter(Boolean).join(' '))}${row('Gender:',(s.gender||'')+'     Age: '+(ageOf(s)||'____'))}${row('Current Grade:','Grade '+s.grade+' '+(s.section||''))}${row('Parent’s Phone:','')}${row('Principal:',v('principal'))}${row('Principal’s Signature:','')}${row('Telephone:',v('tel'))}<div class="r po"><span>P.O. Box:</span><b>${h(v('pobox'))}</b></div></div>
+${row('Name:',[s.first,s.father,s.grand].filter(Boolean).join(' '),noGrandRed(s))}${row('Gender:',(s.gender||'')+'     Age: '+(ageOf(s)||'____'))}${row('Current Grade:','Grade '+s.grade+' '+(s.section||''))}${row('Parent’s Phone:','')}${row('Principal:',v('principal'))}${row('Principal’s Signature:','')}${row('Telephone:',v('tel'))}<div class="r po"><span>P.O. Box:</span><b>${h(v('pobox'))}</b></div></div>
 <div class="side"><div class="shot">${photos[i]?`<img class="ph" src="${h(photos[i])}">`:'<div class="ph">Photo</div>'}${seal?`<img class="seal" src="${seal}">`:''}</div><small>ID No: ${h(s.username)}</small></div></div>
 ${bars(s.username)}
 ${sign?`<img class="sign" src="${sign}">`:''}</div>
